@@ -3,44 +3,51 @@ from datetime import UTC, datetime
 from html import escape
 
 CSS = """
-:root{--bg:#0f0f11;--card:#18181b;--line:rgba(255,255,255,.10);--ink:#fafafa;--muted:#a1a1aa;
---track:#27272a;--good:#0aac23;--warning:#fbb315;--critical:#dc3c3d;--accent:#f43f5e}
-@media (prefers-color-scheme:light){:root{--bg:#fafafa;--card:#fff;--line:rgba(11,11,11,.10);
---ink:#0b0b0b;--muted:#52525b;--track:#e7e7e7}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);
-font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
-main{max-width:1040px;margin:0 auto;padding:40px 24px}
-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:28px}
-.brand{font-weight:700;font-size:18px}.brand span{background:linear-gradient(90deg,#f43f5e,#fb923c);
--webkit-background-clip:text;background-clip:text;color:transparent}
-.pill{border:1px solid var(--line);border-radius:999px;padding:4px 12px;font-size:12px;font-weight:600}
-.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px 24px}
-.hero{display:flex;gap:24px;align-items:flex-end;flex-wrap:wrap}
-.hero .value{font-size:56px;font-weight:600;line-height:1}.label{color:var(--muted);font-size:13px}
-.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:16px;margin:16px 0}
-.tile .value{font-size:28px;font-weight:600}
-h2{font-size:15px;margin:28px 0 12px}
-.meter{display:grid;grid-template-columns:160px 1fr 230px;gap:16px;align-items:center;padding:10px 0;
-border-top:1px solid var(--line)}.meter:first-of-type{border-top:0}
-.track{height:8px;border-radius:999px;background:var(--track);overflow:hidden}
-.fill{height:100%;border-radius:999px}
-.state{font-size:12px;color:var(--muted);text-align:right;font-variant-numeric:tabular-nums}
-table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:10px 8px;border-top:1px solid var(--line)}
-th{color:var(--muted);font-weight:500;font-size:12px;border-top:0}
-td.num{text-align:right;font-variant-numeric:tabular-nums}th.num{text-align:right}
-a{color:inherit;text-decoration:none}a:hover{text-decoration:underline}
-.empty{color:var(--muted);padding:12px 0}
+:root{color-scheme:light dark;--bg:light-dark(#fff,#121212);--ink:light-dark(#1b1b1b,#ececec);
+--muted:light-dark(#6b6b6b,#9a9a9a);--rule:light-dark(#e6e6e6,#2a2a2a);--track:light-dark(#efefef,#242424);
+--red:light-dark(#d1201c,#ff5a4f)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;overflow-x:clip}
+main{max-width:1040px;margin:0 auto;padding:clamp(24px,5vw,56px) max(5vw,16px)}
+header{display:flex;justify-content:space-between;align-items:baseline;gap:16px;margin-bottom:clamp(28px,5vw,56px)}
+.mark{color:var(--red);font-weight:700;font-size:18px}
+.state{font-size:14px;color:var(--muted)}.state b{color:var(--ink);font-weight:600}
+h1{font:600 clamp(32px,5vw,52px)/1.05 "Inter Tight",Inter,-apple-system,"Segoe UI",sans-serif;margin:0 0 6px;letter-spacing:-.01em;max-width:16ch}
+h1 .u{position:relative;white-space:nowrap}
+h1 svg{position:absolute;left:-2%;bottom:-.18em;width:104%;height:.35em;overflow:visible}
+h1 path{fill:none;stroke:var(--red);stroke-width:3;stroke-linecap:round;stroke-dasharray:1;stroke-dashoffset:1;animation:draw .9s .3s cubic-bezier(.3,.6,.3,1) forwards}
+@keyframes draw{to{stroke-dashoffset:0}}
+.sub{color:var(--muted);margin:14px 0 0}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));margin:clamp(28px,5vw,48px) 0;border-top:1px solid var(--rule)}
+.figs div{padding:18px 20px 0 0}
+.figs b{display:block;font-size:34px;font-weight:600;line-height:1.1}
+.figs span{font-size:14px;color:var(--muted)}
+.figs .red b{color:var(--red)}
+h2{font-size:18px;font-weight:600;margin:clamp(32px,5vw,56px) 0 8px}
+.row{display:grid;grid-template-columns:minmax(0,10em) minmax(0,1fr) minmax(0,15em);gap:16px;align-items:center;padding:12px 0;border-top:1px solid var(--rule);font-size:15px}
+.bar{height:6px;background:var(--track);border-radius:3px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--ink);border-radius:3px}
+.row.limit .bar i{background:var(--red)}
+.row small{font-size:14px;color:var(--muted);text-align:right;font-variant-numeric:tabular-nums}
+.row.limit small b{color:var(--red)}.row small b{color:var(--ink);font-weight:600}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:left;padding:11px 12px 11px 0;border-top:1px solid var(--rule)}
+th{font-size:13px;font-weight:500;color:var(--muted);border-top:0}
+.n{text-align:right;font-variant-numeric:tabular-nums}
+td.hot{color:var(--red);font-weight:600}
+a{color:inherit;text-decoration-color:var(--rule);text-underline-offset:3px}a:hover{text-decoration-color:currentColor}
+.empty{color:var(--muted);padding:14px 0;border-top:1px solid var(--rule)}
+@media(max-width:600px){.row{grid-template-columns:1fr;gap:6px}.row small{text-align:left}
+table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-top:1px solid var(--rule)}
+.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}
+.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--muted);font-weight:400}}
+@media(prefers-reduced-motion:reduce){h1 path{animation:none;stroke-dashoffset:0}}
 """
-
-STATUS = [
-    (0.9, "critical", "⛔ At limit"),
-    (0.7, "warning", "⚠️ Nearly used"),
-    (0, "good", "✓ On track"),
-]
 
 
 def money(usd: float) -> str:
-    return f"${usd:,.2f}" if usd >= 0.01 or usd == 0 else f"${usd:.4f}"
+    return f"${usd:,.2f}"
 
 
 def ago(ts: float) -> str:
@@ -51,54 +58,67 @@ def ago(ts: float) -> str:
     return "just now"
 
 
-def meter(owner: str, spent: float, cap: float) -> str:
+def budget_row(owner: str, spent: float, cap: float) -> str:
     share = spent / cap if cap > 0 else 1.0
-    _, color, label = next(s for s in STATUS if share >= s[0])
-    width = min(share, 1) * 100
+    status = "At limit" if share >= 0.9 else "Nearly used" if share >= 0.7 else "On track"
+    cls = "row limit" if share >= 0.9 else "row"
     return (
-        f'<div class="meter" title="{escape(owner)}: {money(spent)} of {money(cap)} ({share:.0%})">'
-        f"<div>{escape(owner)}</div>"
-        f'<div class="track" role="meter" aria-valuenow="{spent:.4f}" aria-valuemin="0" '
-        f'aria-valuemax="{cap}" aria-label="{escape(owner)} monthly budget">'
-        f'<div class="fill" style="width:{width:.1f}%;background:var(--{color})"></div></div>'
-        f'<div class="state">{label} · {money(spent)} / {money(cap)}</div></div>'
+        f'<div class="{cls}"><div>{escape(owner)}</div>'
+        f'<div class="bar" role="meter" aria-label="{escape(owner)} monthly budget" '
+        f'aria-valuenow="{spent:.4f}" aria-valuemin="0" aria-valuemax="{cap}">'
+        f'<i style="width:{min(share, 1) * 100:.1f}%"></i></div>'
+        f"<small><b>{status}</b>, {money(spent)} of {money(cap)}</small></div>"
+    )
+
+
+def review_row(r: dict) -> str:
+    repo, number = escape(r["repo"]), int(r["number"])
+    proven = int(r.get("proven", 0))
+    return (
+        f'<tr><td><a href="https://github.com/{repo}/pull/{number}">{repo}#{number}</a></td>'
+        f"<td>@{escape(r.get('author', ''))}</td>"
+        f"<td class=n>{int(r.get('findings', 0))}</td><td class=n>{int(r.get('must_fix', 0))}</td>"
+        f"<td class='n{' hot' if proven else ''}'>{proven}</td>"
+        f"<td class=n>${r.get('usd', 0):.4f}</td><td class=n>{ago(r['at'])}</td></tr>"
     )
 
 
 def render(config: dict, budgets: list[tuple[str, float, float]], reviews: list[dict]) -> str:
-    start = datetime.now(UTC).replace(day=1, hour=0, minute=0, second=0, microsecond=0).timestamp()
+    now = datetime.now(UTC)
+    start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0).timestamp()
     month = [r for r in reviews if r["at"] >= start]
     must = sum(r.get("must_fix", 0) for r in month)
-    tiles = [
-        ("Reviews this month", f"{len(month):,}"),
-        ("Findings posted", f"{sum(r.get('findings', 0) for r in month):,}"),
-        ("Proven by tests", f"{sum(r.get('proven', 0) for r in month):,}"),
-        ("Spent this month", money(sum(r.get("usd", 0) for r in month))),
+    spent = sum(r.get("usd", 0) for r in month)
+    figs = [
+        ("reviews", f"{len(month):,}", ""),
+        ("findings posted", f"{sum(r.get('findings', 0) for r in month):,}", ""),
+        ("proven by a failing test", f"{sum(r.get('proven', 0) for r in month):,}", "red"),
+        ("spent", money(spent), ""),
     ]
-    state = "⏸ Paused" if config["paused"] else "● Live"
-    rows = "".join(
-        f'<tr><td><a href="https://github.com/{escape(r["repo"])}/pull/{int(r["number"])}">'
-        f"{escape(r['repo'])}#{int(r['number'])}</a></td><td>@{escape(r.get('author', ''))}</td>"
-        f"<td class=num>{int(r.get('findings', 0))}</td><td class=num>{int(r.get('must_fix', 0))}</td>"
-        f"<td class=num>{int(r.get('proven', 0))}</td>"
-        f"<td class=num>${r.get('usd', 0):.4f}</td><td class=num>{ago(r['at'])}</td></tr>"
-        for r in reviews[:25]
-    )
+    bug = "bug" if must == 1 else "bugs"
+    state = "<b>Paused</b>, no reviews run" if config["paused"] else "<b>Reviewing</b>"
+    rows = "".join(review_row(r) for r in reviews[:25])
     table = (
-        "<table><thead><tr><th>Pull request</th><th>Author</th><th class=num>Findings</th>"
-        f"<th class=num>Must fix</th><th class=num>Proven</th><th class=num>Cost</th><th class=num>When</th></tr></thead>"
-        f"<tbody>{rows}</tbody></table>"
+        '<div class="scroll"><table class="stack"><thead><tr><th>Pull request</th><th>Author</th>'
+        "<th class=n>Findings</th><th class=n>Must fix</th><th class=n>Proven</th>"
+        f"<th class=n>Cost</th><th class=n>When</th></tr></thead><tbody>{rows}</tbody></table></div>"
         if rows
         else '<div class="empty">No reviews yet. Open a pull request in an allowed repo.</div>'
     )
-    meters = "".join(meter(*b) for b in budgets) or '<div class="empty">Allowlist is empty.</div>'
+    meters = "".join(budget_row(*b) for b in budgets) or (
+        '<div class="empty">No one is allowed yet. Run <code>redpen-admin allow &lt;owner&gt;</code>.</div>'
+    )
     return f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>redpen dashboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@600&display=swap" rel="stylesheet">
 <style>{CSS}</style></head><body><main>
-<header><div class="brand">✒️ <span>redpen</span></div><div class="pill">{state}</div></header>
-<section class="card hero"><div><div class="value">{must:,}</div></div>
-<div class="label">must-fix bugs caught before merge this month</div></section>
-<section class="tiles">{"".join(f'<div class="card tile"><div class="label">{k}</div><div class="value">{v}</div></div>' for k, v in tiles)}</section>
-<h2>Monthly budgets</h2><section class="card">{meters}</section>
-<h2>Recent reviews</h2><section class="card">{table}</section>
-</main></body></html>"""
+<header><div class="mark">redpen</div><div class="state">{state}</div></header>
+<h1>{must:,} {bug} <span class="u">caught<svg viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M1 6 C 25 2, 60 9, 99 4"/></svg></span> before merge in {now:%B}</h1>
+<p class="sub">Must-fix findings this month, across every allowed repo.</p>
+<section class="figs">{"".join(f'<div class="{c}"><b>{v}</b><span>{k}</span></div>' for k, v, c in figs)}</section>
+<h2>Monthly budgets</h2>{meters}
+<h2>Recent reviews</h2>{table}
+</main>
+<script>{{for(const c of document.querySelectorAll('.stack td')){{let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}}}</script>
+</body></html>"""

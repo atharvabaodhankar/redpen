@@ -25,9 +25,9 @@ async def test_dashboard_needs_token_and_renders():
         assert client.get("/dashboard").status_code == 401
         assert client.get("/dashboard", auth=("admin", "nope")).status_code == 401
         html = client.get("/dashboard", auth=("admin", "t0ken")).text
-    assert '<div class="value">2</div>' in html  # hero counts this month only
+    assert "<h1>2 bugs" in html  # the headline counts this month only
     assert "At limit" in html and "o/r#4" in html
-    assert "<b>" not in html.split("<main>")[1].replace("<b>redpen", "")  # owner escaped
+    assert "&lt;b&gt;" in html  # owner names are escaped
 
 
 async def test_dashboard_off_without_token():
