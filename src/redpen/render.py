@@ -6,11 +6,10 @@ from redpen.schema import Finding, Review
 MIN_CONFIDENCE = 0.6  # below this a finding is noise, not signal
 
 BADGE = {
-    "must_fix": "🔴 Must fix",
-    "should_fix": "🟠 Should fix",
-    "nice_to_have": "🔵 Nice to have",
+    "must_fix": "Must fix",
+    "should_fix": "Should fix",
+    "nice_to_have": "Nice to have",
 }
-RISK_ICON = {"high": "🔴", "medium": "🟠", "low": "🟢"}
 ORDER = {"must_fix": 0, "should_fix": 1, "nice_to_have": 2}
 
 
@@ -42,6 +41,13 @@ def risk_level(review: Review) -> str:
     return next((lvl for lvl in ("high", "medium", "low") if lvl in levels), "low")
 
 
+def _lower_first(text: str) -> str:
+    """'This PR adds' -> 'this PR adds', but leave 'API' and 'PR' alone."""
+    if len(text) > 1 and text[0].isupper() and not text[1].isupper():
+        return text[0].lower() + text[1:]
+    return text
+
+
 def card_url(
     base: str, review: Review, findings: list[Finding], author: str, proven: int = 0
 ) -> str:
@@ -65,7 +71,7 @@ def fence(text: str, lang: str = "") -> str:
 def comment_body(f: Finding, proofs: dict | None = None) -> str:
     proofs = proofs or {}
     proven = is_proven(f, proofs)
-    tag = " · 🧪 Proven" if proven else ""
+    tag = ", proven" if proven else ""
     body = (
         f"**{BADGE[f.severity]}{tag} · {f.title}**\n\n"
         f"**Problem:** {f.problem}\n\n**Fix:** {f.fix}\n\n**If we skip it:** {f.if_skipped}"
@@ -76,7 +82,7 @@ def comment_body(f: Finding, proofs: dict | None = None) -> str:
         code, result = proofs[f.proof_test_path]
         lang = "python" if f.proof_test_path.endswith(".py") else "js"
         body += (
-            "\n\n<details><summary>🧪 I ran a test in a sandbox and it fails while this bug "
+            "\n\n<details><summary>Proof: a test that fails while this bug "
             f"exists</summary>\n\n`{f.proof_test_path}`\n\n{fence(code, lang)}\n\n"
             f"Output:\n\n{fence(result.output[-1200:])}\n\n</details>"
         )
@@ -118,50 +124,48 @@ def summary_body(
         alt = f"redpen review: {len(findings)} findings, {risk_level(review)} risk"
         url = card_url(card_base, review, findings, author, proven)
         out.append(f'<p align="center"><img src="{url}" alt="{alt}" width="720"></p>\n')
-    out.append(f"Hey @{author} 👋 {review.summary.strip()}\n")
+    out.append(f"@{author}, {_lower_first(review.summary.strip())}\n")
 
     if review.risks:
-        out.append("### ⚠️ What this could break\n")
-        out.append("| Risk | Area | Why |\n|:-:|---|---|")
+        out.append("### What this could break\n")
+        out.append("| Risk | Area | Why |\n|---|---|---|")
         for r in sorted(review.risks, key=lambda r: ("high", "medium", "low").index(r.level)):
-            out.append(f"| {RISK_ICON[r.level]} {r.level} | {r.area} | {r.why} |")
+            out.append(f"| {r.level.capitalize()} | {r.area} | {r.why} |")
         out.append("")
 
     if findings:
-        out.append("### 🔍 Findings\n")
+        out.append("### Findings\n")
         for i, f in enumerate(findings, 1):
-            tag = " 🧪" if is_proven(f, proofs) else ""
-            out.append(f"{i}. {BADGE[f.severity]}{tag}: **{f.title}** `{f.path}:{f.line}`")
+            tag = ", proven" if is_proven(f, proofs) else ""
+            out.append(f"{i}. **{f.title}.** {BADGE[f.severity]}{tag}. `{f.path}:{f.line}`")
         if proven:
             out.append(
-                "\n🧪 = proven: I wrote a test for it, ran it in an isolated sandbox, "
-                f"and the test fails. Proven: {proven} of {len(findings)}."
+                "\nProven means I wrote a test for the finding, ran it in an isolated sandbox, "
+                "and the test failed."
             )
         out.append("")
     else:
-        out.append(
-            "### ✅ Nothing to fix\n\nI read every changed line and found no real problems.\n"
-        )
+        out.append("### Nothing to fix\n\nI read every changed line and found no real problems.\n")
 
     if outside:
-        out.append("<details><summary>📌 Findings on lines outside this diff</summary>\n")
+        out.append("<details><summary>Findings on lines outside this diff</summary>\n")
         for f in outside:
             out.append(f"#### `{f.path}:{f.line}`\n\n{comment_body(f, proofs)}\n")
         out.append("</details>\n")
 
     if review.walkthrough:
         n = len(review.walkthrough)
-        out.append(f"<details><summary>📂 Walkthrough · {n} file{'s' * (n != 1)}</summary>\n")
+        out.append(f"<details><summary>Walkthrough of {n} file{'s' * (n != 1)}</summary>\n")
         out.append("| File | What changed |\n|---|---|")
         out.extend(f"| `{w.path}` | {w.change} |" for w in review.walkthrough)
         out.append("\n</details>\n")
 
     if review.diagram:
-        out.append("<details><summary>🗺️ How the change flows</summary>\n")
+        out.append("<details><summary>How the change flows</summary>\n")
         out.append(f"```mermaid\n{review.diagram.strip()}\n```\n\n</details>\n")
 
     out.append(
-        "<sub>✒️ redpen · reply with a question to chat · "
-        "`@redpen pause` stops reviews on this PR</sub>"
+        "<sub>redpen. Reply to any comment to discuss it; "
+        "`@redpen pause` stops reviews on this PR.</sub>"
     )
     return "\n".join(out)

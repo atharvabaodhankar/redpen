@@ -107,7 +107,7 @@ class Bot:
                 await gh.comment(
                     repo,
                     pr["number"],
-                    "✒️ redpen skipped this PR: the monthly review budget "
+                    "redpen skipped this PR: the monthly review budget "
                     "for this account is used up. Reviews resume next month.",
                 )
             return
@@ -193,7 +193,9 @@ class Bot:
         text = reply.reply.strip()
         if reply.remember and writer:  # only collaborators can teach the repo's memory
             await self.store.add_memory(repo, reply.remember.strip()[:300])
-            text += f"\n\n<sub>📝 Noted for future reviews here: {reply.remember.strip()}</sub>"
+            text += (
+                f"\n\n<sub>Noted for future reviews in this repo: {reply.remember.strip()}</sub>"
+            )
         return text
 
     async def chat_in_conversation(self, gh, payload, question: str, writer: bool) -> None:

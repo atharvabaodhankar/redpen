@@ -59,9 +59,9 @@ def test_summary_mentions_author_and_card():
         findings=[],
     )
     body = summary_body(r, [], [], "alice", "https://redpen.example")
-    assert "Hey @alice" in body
+    assert "@alice, adds retries." in body
     assert "https://redpen.example/card.svg?author=alice" in body
-    assert "Nothing to fix" in body and "Walkthrough · 1 file<" in body
+    assert "Nothing to fix" in body and "Walkthrough of 1 file<" in body
 
 
 def test_suggestion_containing_a_fence_stays_intact():

@@ -1,30 +1,28 @@
 # What a redpen review looks like
 
-Real output of redpen's renderer for an example PR. The summary is posted as the review body; each finding is an inline comment on its line.
-
----
+This is real output from redpen's renderer for an example pull request. The summary is posted as the review body, and each finding is an inline comment on its line.
 
 ## The summary
 
 <p align="center"><img src="img/card-example.svg" alt="redpen review: 2 findings, high risk" width="720"></p>
 
-Hey @meera 👋 This PR adds a checkout total that applies coupon codes before tax. It also moves price rounding into one shared helper.
+@meera, this PR adds a checkout total that applies coupon codes before tax. It also moves price rounding into one shared helper.
 
-### ⚠️ What this could break
+### What this could break
 
 | Risk | Area | Why |
-|:-:|---|---|
-| 🔴 high | Checkout page | A coupon larger than the cart makes the total negative. |
-| 🟠 medium | Invoices | Invoices now round through the new helper, so old and new totals can differ by one paisa. |
+|---|---|---|
+| High | Checkout page | A coupon larger than the cart makes the total negative. |
+| Medium | Invoices | Invoices now round through the new helper, so old and new totals can differ by one paisa. |
 
-### 🔍 Findings
+### Findings
 
-1. 🔴 Must fix 🧪: **Coupon can make the total negative** `shop/cart.py:14`
-2. 🟠 Should fix: **Rounding uses float math** `shop/money.py:6`
+1. **Coupon can make the total negative.** Must fix, proven. `shop/cart.py:14`
+2. **Rounding uses float math.** Should fix. `shop/money.py:6`
 
-🧪 = proven: I wrote a test for it, ran it in an isolated sandbox, and the test fails. Proven: 1 of 2.
+Proven means I wrote a test for the finding, ran it in an isolated sandbox, and the test failed.
 
-<details><summary>📂 Walkthrough · 2 files</summary>
+<details><summary>Walkthrough of 2 files</summary>
 
 | File | What changed |
 |---|---|
@@ -33,13 +31,11 @@ Hey @meera 👋 This PR adds a checkout total that applies coupon codes before t
 
 </details>
 
-<sub>✒️ redpen · reply with a question to chat · `@redpen pause` stops reviews on this PR</sub>
-
----
+<sub>redpen. Reply to any comment to discuss it; `@redpen pause` stops reviews on this PR.</sub>
 
 ## An inline comment
 
-**🔴 Must fix · 🧪 Proven · Coupon can make the total negative**
+**Must fix, proven · Coupon can make the total negative**
 
 **Problem:** A ₹500 coupon on a ₹300 cart gives a total of -₹200, and the payment page tries to charge it.
 
@@ -51,7 +47,7 @@ Hey @meera 👋 This PR adds a checkout total that applies coupon codes before t
     subtotal = max(subtotal - coupon.amount, 0)
 ```
 
-<details><summary>🧪 I ran a test in a sandbox and it fails while this bug exists</summary>
+<details><summary>Proof: a test that fails while this bug exists</summary>
 
 `redpen_proofs/test_coupon.py`
 

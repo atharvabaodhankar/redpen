@@ -48,7 +48,8 @@ async def test_proven_finding_is_badged_and_disproven_one_dropped():
 
     [posted] = gh.reviews
     bodies = [c["body"] for c in posted["comments"]]
-    assert any("🧪 Proven · Crash on empty list" in b and "ZeroDivisionError" in b for b in bodies)
+    proven = [b for b in bodies if "Must fix, proven · Crash on empty list" in b]
+    assert proven and "ZeroDivisionError" in proven[0]
     assert not any("Wrong average" in b for b in bodies)  # its test passed: not a bug
     ghost = next(b for b in bodies if "never ran" in b)
     assert "Proven" not in ghost  # a claimed proof that never ran earns no badge
