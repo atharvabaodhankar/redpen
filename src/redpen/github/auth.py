@@ -1,0 +1,45 @@
+import time
+from dataclasses import dataclass
+
+import httpx
+import jwt
+
+
+def app_jwt(app_id: str, private_key_pem: str, now: int | None = None) -> str:
+    """A short-lived JWT that authenticates as the GitHub App itself."""
+    now = int(now if now is not None else time.time())
+    payload = {"iat": now - 60, "exp": now + 9 * 60, "iss": app_id}
+    return jwt.encode(payload, private_key_pem, algorithm="RS256")
+
+
+@dataclass
+class _CachedToken:
+    token: str
+    expires_at: float
+
+
+class InstallationTokens:
+    """Fetches and caches installation access tokens (valid for one hour)."""
+
+    def __init__(self, app_id: str, private_key_pem: str, api_url: str, http: httpx.AsyncClient):
+        self._app_id = app_id
+        self._key = private_key_pem
+        self._api = api_url.rstrip("/")
+        self._http = http
+        self._cache: dict[int, _CachedToken] = {}
+
+    async def get(self, installation_id: int) -> str:
+        cached = self._cache.get(installation_id)
+        if cached and cached.expires_at - time.time() > 300:
+            return cached.token
+        resp = await self._http.post(
+            f"{self._api}/app/installations/{installation_id}/access_tokens",
+            headers={
+                "Authorization": f"Bearer {app_jwt(self._app_id, self._key)}",
+                "Accept": "application/vnd.github+json",
+            },
+        )
+        resp.raise_for_status()
+        token = resp.json()["token"]
+        self._cache[installation_id] = _CachedToken(token, time.time() + 3600)
+        return token
