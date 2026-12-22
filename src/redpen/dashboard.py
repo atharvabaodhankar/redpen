@@ -30,6 +30,17 @@ h2{font-size:18px;font-weight:600;margin:clamp(32px,5vw,56px) 0 8px}
 .row.limit .bar i{background:var(--red)}
 .row small{font-size:14px;color:var(--muted);text-align:right;font-variant-numeric:tabular-nums}
 .row.limit small b{color:var(--red)}.row small b{color:var(--ink);font-weight:600}
+.row{grid-template-columns:minmax(0,10em) minmax(0,1fr) minmax(0,15em) auto}
+form{display:inline-flex;gap:8px;align-items:center;margin:0}
+.acts{display:flex;gap:8px;justify-content:flex-end}
+input{font:inherit;font-size:14px;color:var(--ink);background:var(--bg);border:1px solid var(--rule);border-radius:6px;padding:6px 8px;width:13em}
+input[type=number]{width:5.5em}
+button{font:inherit;font-size:14px;color:var(--ink);background:var(--track);border:0;border-radius:6px;padding:7px 12px;cursor:pointer}
+button:hover{filter:brightness(.94)}button.go{background:var(--red);color:light-dark(#fff,#121212);font-weight:600}
+input:focus-visible,button:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+label{font-size:14px;color:var(--muted);display:inline-flex;gap:6px;align-items:center}
+.power{display:flex;gap:14px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+.add{display:flex;gap:12px 28px;flex-wrap:wrap;padding:16px 0;border-top:1px solid var(--rule)}
 .scroll{overflow-x:auto}
 table{width:100%;border-collapse:collapse;font-size:15px}
 th,td{text-align:left;padding:11px 12px 11px 0;border-top:1px solid var(--rule)}
@@ -38,12 +49,15 @@ th{font-size:13px;font-weight:500;color:var(--muted);border-top:0}
 td.hot{color:var(--red);font-weight:600}
 a{color:inherit;text-decoration-color:var(--rule);text-underline-offset:3px}a:hover{text-decoration-color:currentColor}
 .empty{color:var(--muted);padding:14px 0;border-top:1px solid var(--rule)}
-@media(max-width:600px){.row{grid-template-columns:1fr;gap:6px}.row small{text-align:left}
+@media(max-width:600px){.row{grid-template-columns:1fr;gap:6px}.row small{text-align:left}.acts{justify-content:flex-start;flex-wrap:wrap}
 table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-top:1px solid var(--rule)}
 .stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}
 .stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--muted);font-weight:400}}
 @media(prefers-reduced-motion:reduce){h1 path{animation:none;stroke-dashoffset:0}}
 """
+
+
+REMOVE = """ onsubmit="return confirm('Stop reviewing pull requests for this account?')\""""
 
 
 def money(usd: float) -> str:
@@ -58,6 +72,22 @@ def ago(ts: float) -> str:
     return "just now"
 
 
+def action(do: str, label: str, owner: str = "", fields: str = "", attrs: str = "") -> str:
+    """A one-button form that posts back to /dashboard."""
+    hidden = f'<input type="hidden" name="owner" value="{escape(owner)}">' if owner else ""
+    return (
+        f'<form method="post"{attrs}>{hidden}{fields}'
+        f'<button name="do" value="{do}"{" class=go" if do == "resume" else ""}>{label}</button></form>'
+    )
+
+
+def cap_field(cap: float, label: str) -> str:
+    return (
+        f'<label>{label}<input type="number" name="usd" value="{cap:.2f}" '
+        'min="0" max="100" step="0.01" required></label>'
+    )
+
+
 def budget_row(owner: str, spent: float, cap: float) -> str:
     share = spent / cap if cap > 0 else 1.0
     status = "At limit" if share >= 0.9 else "Nearly used" if share >= 0.7 else "On track"
@@ -67,7 +97,9 @@ def budget_row(owner: str, spent: float, cap: float) -> str:
         f'<div class="bar" role="meter" aria-label="{escape(owner)} monthly budget" '
         f'aria-valuenow="{spent:.4f}" aria-valuemin="0" aria-valuemax="{cap}">'
         f'<i style="width:{min(share, 1) * 100:.1f}%"></i></div>'
-        f"<small><b>{status}</b>, {money(spent)} of {money(cap)}</small></div>"
+        f"<small><b>{status}</b>, {money(spent)} of {money(cap)}</small>"
+        f'<div class="acts">{action("cap", "Save", owner, cap_field(cap, "Cap $"))}'
+        f"{action('disallow', 'Remove', owner, attrs=REMOVE)}</div></div>"
     )
 
 
@@ -97,6 +129,11 @@ def render(config: dict, budgets: list[tuple[str, float, float]], reviews: list[
     ]
     bug = "bug" if must == 1 else "bugs"
     state = "<b>Paused</b>, no reviews run" if config["paused"] else "<b>Reviewing</b>"
+    power = action("resume", "Resume reviews") if config["paused"] else action("pause", "Pause all")
+    owner = '<label>GitHub account<input name="owner" maxlength="39" required></label>'
+    add = action("allow", "Allow", fields=owner) + action(
+        "cap", "Save", "default", cap_field(config["default_cap_usd"], "Cap for new accounts $")
+    )
     rows = "".join(review_row(r) for r in reviews[:25])
     table = (
         '<div class="scroll"><table class="stack"><thead><tr><th>Pull request</th><th>Author</th>'
@@ -106,18 +143,19 @@ def render(config: dict, budgets: list[tuple[str, float, float]], reviews: list[
         else '<div class="empty">No reviews yet. Open a pull request in an allowed repo.</div>'
     )
     meters = "".join(budget_row(*b) for b in budgets) or (
-        '<div class="empty">No one is allowed yet. Run <code>redpen-admin allow &lt;owner&gt;</code>.</div>'
+        '<div class="empty">No one is allowed yet. Add a GitHub account below.</div>'
     )
     return f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>redpen dashboard</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@600&display=swap" rel="stylesheet">
 <style>{CSS}</style></head><body><main>
-<header><div class="mark">redpen</div><div class="state">{state}</div></header>
+<header><div class="mark">redpen</div><div class="power"><div class="state">{state}</div>{power}</div></header>
 <h1>{must:,} {bug} <span class="u">caught<svg viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M1 6 C 25 2, 60 9, 99 4"/></svg></span> before merge in {now:%B}</h1>
 <p class="sub">Must-fix findings this month, across every allowed repo.</p>
 <section class="figs">{"".join(f'<div class="{c}"><b>{v}</b><span>{k}</span></div>' for k, v, c in figs)}</section>
-<h2>Monthly budgets</h2>{meters}
+<h2>Accounts and monthly budgets</h2>{meters}
+<div class="add">{add}</div>
 <h2>Recent reviews</h2>{table}
 </main>
 <script>{{for(const c of document.querySelectorAll('.stack td')){{let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}}}</script>

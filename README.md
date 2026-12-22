@@ -45,7 +45,8 @@ off, skip drafts, ignore paths, add team instructions.
 
 redpen runs only for accounts on its allowlist. Each account has a monthly spending cap,
 and one switch pauses everything. A page at `/dashboard`, behind a password, shows what was
-caught, what it cost, and how much of each budget is left.
+caught, what it cost, and how much of each budget is left. Pause, resume, add accounts and
+change caps from there.
 
 <img src="docs/img/dashboard.png" alt="The redpen dashboard" width="720">
 
