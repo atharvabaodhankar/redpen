@@ -9,7 +9,11 @@ the comment goes out marked "proven". If the test passes, redpen drops the comme
 Every comment follows one rule: no concrete case, no comment. Each one says what goes
 wrong, the smallest fix, and what happens if you skip it.
 
-Read [an example review](docs/EXAMPLE.md) to see the result.
+Watch the 90-second demo (it starts muted, so turn the sound on):
+
+https://github.com/user-attachments/assets/a9f51c05-1b98-4df8-a5a8-7b56c441ae68
+
+Or read [an example review](docs/EXAMPLE.md) to see the result.
 
 ## What a review contains
 
