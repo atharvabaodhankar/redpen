@@ -14,6 +14,11 @@ def month() -> str:
     return datetime.now(UTC).strftime("%Y-%m")
 
 
+def _owner_month(key: str) -> tuple[str, str]:
+    owner, _, when = key.rpartition("__")
+    return owner, when
+
+
 def pr_key(repo: str, number: int) -> str:
     return f"{repo.replace('/', '__')}__{number}"
 
@@ -51,6 +56,10 @@ class MemoryStore:
         key = f"{owner}__{month()}"
         self.spend[key] = self.spend.get(key, 0.0) + usd
 
+    async def all_spend(self) -> dict[tuple[str, str], float]:
+        """Everything ever spent, by account and month."""
+        return {_owner_month(key): usd for key, usd in self.spend.items()}
+
     async def pr_paused(self, repo: str, number: int) -> bool:
         return pr_key(repo, number) in self.paused
 
@@ -86,6 +95,9 @@ class MemoryStore:
     async def recent_reviews(self, limit: int = 50, since: float = 0) -> list[dict]:
         found = [r for r in self.reviews if r["at"] >= since]
         return sorted(found, key=lambda r: r["at"], reverse=True)[:limit]
+
+    async def pr_reviews(self, repo: str, number: int) -> list[dict]:
+        return [r for r in self.reviews if (r["repo"], r["number"]) == (repo, number)]
 
     async def memories(self, repo: str) -> list[str]:
         return list(self.memory.get(repo, []))
@@ -133,6 +145,10 @@ class FirestoreStore:
         doc = self.db.collection("spend").document(f"{owner}__{month()}")
         await doc.set({"usd": self._fs.Increment(usd), "owner": owner}, merge=True)
 
+    async def all_spend(self) -> dict[tuple[str, str], float]:
+        docs = self.db.collection("spend").stream()
+        return {_owner_month(d.id): d.to_dict()["usd"] async for d in docs}
+
     async def pr_paused(self, repo: str, number: int) -> bool:
         snap = await self.db.collection("paused_prs").document(pr_key(repo, number)).get()
         return snap.exists
@@ -174,6 +190,12 @@ class FirestoreStore:
         q = self.db.collection("reviews").where(filter=self._fs.FieldFilter("at", ">=", since))
         q = q.order_by("at", direction="DESCENDING").limit(limit)
         return [d.to_dict() | {"id": d.id} async for d in q.stream()]
+
+    async def pr_reviews(self, repo: str, number: int) -> list[dict]:
+        q = self.db.collection("reviews")
+        for name, value in (("repo", repo), ("number", number)):
+            q = q.where(filter=self._fs.FieldFilter(name, "==", value))
+        return [d.to_dict() async for d in q.stream()]
 
     async def memories(self, repo: str) -> list[str]:
         snap = await self.db.collection("memory").document(repo.replace("/", "__")).get()

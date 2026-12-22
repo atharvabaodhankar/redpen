@@ -1,10 +1,10 @@
 {% from "macros.html" import icon, act %}
 <!doctype html>
-<html lang="en">
+<html lang="en"{% if theme %} data-theme="{{ theme }}"{% endif %}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="color-scheme" content="light dark">
+<meta name="color-scheme" content="{{ theme or "light dark" }}">
 <meta name="robots" content="noindex">
 <title>{% block title %}{% endblock %} · redpen</title>
 <link rel="icon" href="/assets/logo.svg?v={{ assets }}">
@@ -18,12 +18,15 @@
 <a class="skip" href="#main">Skip to the page</a>
 <div class="app">
   <aside class="side">
-    <a class="brand" href="/dashboard"><img src="/assets/logo.svg?v={{ assets }}" alt="" width="30" height="30">redpen</a>
+    <div class="masthead">
+      <a class="brand" href="/dashboard"><img src="/assets/logo.svg?v={{ assets }}" alt="" width="30" height="30">redpen</a>
+      <button class="btn quiet flip" type="button" data-flip title="Light or dark" aria-label="Switch between light and dark">{{ icon("theme") }}</button>
+    </div>
     <button class="find" type="button" data-open="jump" aria-label="Search">{{ icon("search") }}<span>Search</span><kbd>Ctrl K</kbd></button>
     <nav aria-label="Pages">
-      {% for name, href in [("Overview", "/dashboard"), ("Reviews", "/dashboard/reviews"), ("Repositories", "/dashboard/repos"), ("Rules", "/dashboard/rules"), ("Settings", "/dashboard/settings")] %}
+      {% for name, href in [("Overview", "/dashboard"), ("Reviews", "/dashboard/reviews"), ("Repositories", "/dashboard/repos"), ("Rules", "/dashboard/rules"), ("Costs", "/dashboard/costs"), ("Settings", "/dashboard/settings")] %}
       {% set here = path == href or (href != "/dashboard" and path.startswith(href)) %}
-      <a href="{{ href }}" title="{{ name }}" aria-label="{{ name }}"{% if here %} aria-current="page"{% endif %}>{{ icon(href.split("/")[-1] if loop.index > 1 else "overview") }}<span>{{ name }}</span></a>
+      <a href="{{ href }}" title="{{ name }}" aria-label="{{ name }}"{% if here %} aria-current="page"{% endif %}>{{ icon(href.split("/")[-1] if loop.index > 1 else "overview") }}<span>{% if name == "Repositories" %}Repo<i>sitorie</i>s{% else %}{{ name }}{% endif %}</span></a>
       {% endfor %}
     </nav>
     <div class="foot">

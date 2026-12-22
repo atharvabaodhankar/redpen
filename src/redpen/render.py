@@ -52,9 +52,14 @@ def _lower_first(text: str) -> str:
 
 
 def card_url(
-    base: str, review: Review, findings: list[Finding], author: str, proven: int = 0
+    base: str,
+    review: Review,
+    findings: list[Finding],
+    author: str,
+    proven: int = 0,
+    still_open: int = 0,
 ) -> str:
-    must = sum(f.severity == "must_fix" for f in findings)
+    must = sum(f.severity == "must_fix" for f in findings) + still_open
     query = {
         "author": author,
         "must": must,
@@ -82,6 +87,39 @@ def failed_body(prefix: str) -> str:
         "redpen could not finish this review. Nothing is wrong with your PR; "
         f"comment `{prefix} review` to try again."
     )
+
+
+def _open_lines(still_open: list[dict]) -> str:
+    return "\n".join(f"- **{f['title']}.** `{f['path']}:{f['line']}`" for f in still_open)
+
+
+def check_result(done: dict, fail: bool) -> tuple[str, str, str]:
+    """The PR check's conclusion, title and text for a finished review."""
+    found, must = done["found"], done["must_fix"]
+    still_open = [f for f in done["open"] if f not in found]
+    if must:
+        title = f"{must} to fix before merging"
+        title += f", {len(still_open)} still open from before" if still_open else ""
+    elif still_open:
+        title = f"{len(still_open)} still to fix from an earlier review"
+    elif found:
+        n = len(found)
+        title = f"Safe to merge, {n} improvement{'s' * (n != 1)} suggested"
+    else:
+        title = "Nothing to fix"
+    text = [done["summary"]] if done["summary"] else []
+    if found:
+        text.append(
+            "\n".join(
+                f"- **{f['title']}.** {BADGE[f['severity']]}{', proven' * f['proven']}. "
+                f"`{f['path']}:{f['line']}`"
+                for f in found
+            )
+        )
+    if still_open:
+        text.append("Still open from an earlier review:\n\n" + _open_lines(still_open))
+    conclusion = ("failure" if fail else "neutral") if must or still_open else "success"
+    return conclusion, title, "\n\n".join(text) or title
 
 
 def fence(text: str, lang: str = "") -> str:
@@ -138,13 +176,15 @@ def summary_body(
     card_base: str,
     proofs: dict | None = None,
     prefix: str = "@redpen",
+    still_open: list[dict] | None = None,
 ) -> str:
-    proofs = proofs or {}
+    """still_open: must-fix findings from earlier reviews, in files this push left alone."""
+    proofs, still_open = proofs or {}, still_open or []
     proven = sum(is_proven(f, proofs) for f in findings)
     out = []
     if card_base:
         alt = f"redpen review: {len(findings)} findings, {risk_level(review)} risk"
-        url = card_url(card_base, review, findings, author, proven)
+        url = card_url(card_base, review, findings, author, proven, len(still_open))
         out.append(f'<p align="center"><img src="{url}" alt="{alt}" width="720"></p>\n')
     out.append(f"@{author}, {_lower_first(review.summary.strip())}\n")
 
@@ -167,7 +207,14 @@ def summary_body(
             )
         out.append("")
     else:
-        out.append("### Nothing to fix\n\nI read every changed line and found no real problems.\n")
+        new = " new" if still_open else ""
+        out.append(
+            f"### Nothing{new} to fix\n\nI read every changed line and found no{new or ' real'} "
+            "problems.\n"
+        )
+
+    if still_open:
+        out.append(f"### Still to fix from an earlier review\n\n{_open_lines(still_open)}\n")
 
     if outside:
         out.append("<details><summary>Findings on lines outside this diff</summary>\n")

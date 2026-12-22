@@ -1,7 +1,10 @@
 import base64
+import logging
 from typing import Any
 
 import httpx
+
+log = logging.getLogger(__name__)
 
 
 class GitHubClient:
@@ -67,6 +70,30 @@ class GitHubClient:
             f"/repos/{repo}/pulls/{number}/reviews",
             json={"commit_id": commit_id, "body": body, "event": "COMMENT", "comments": comments},
         )
+
+    async def start_check(self, repo: str, sha: str, url: str) -> int | None:
+        """Show the review in the PR's list of checks. The review goes on without it: an App
+        installed before redpen had checks does not have the permission yet."""
+        body = {"name": "redpen", "head_sha": sha, "status": "in_progress", "details_url": url}
+        body["output"] = {"title": "Reading the change", "summary": "The result replaces this."}
+        try:
+            resp = await self._request("POST", f"/repos/{repo}/check-runs", json=body)
+        except httpx.HTTPError as e:
+            log.warning("no check on %s (does the App have the Checks permission?): %r", repo, e)
+            return None
+        return resp.json()["id"]
+
+    async def finish_check(
+        self, repo: str, check_id: int | None, conclusion: str, title: str, summary: str
+    ) -> None:
+        if check_id is None:
+            return
+        body = {"status": "completed", "conclusion": conclusion}
+        body["output"] = {"title": title, "summary": summary}
+        try:
+            await self._request("PATCH", f"/repos/{repo}/check-runs/{check_id}", json=body)
+        except httpx.HTTPError as e:  # the review itself is already posted
+            log.warning("could not finish the check on %s: %r", repo, e)
 
     async def permission(self, repo: str, user: str) -> str:
         """The user's permission on the repo: admin, maintain, write, triage, read or none."""

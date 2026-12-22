@@ -49,3 +49,18 @@ async def test_issue_comments_reads_last_page(gh):
         )
     )
     assert await gh.issue_comments("o/r", 1) == [{"id": 250}]
+
+
+@respx.mock
+async def test_check_runs_and_a_missing_permission_is_not_fatal(gh):
+    runs = respx.post(f"{API}/repos/o/r/check-runs")
+    runs.mock(return_value=httpx.Response(201, json={"id": 7}))
+    done = respx.patch(f"{API}/repos/o/r/check-runs/7").mock(return_value=httpx.Response(200))
+    assert await gh.start_check("o/r", "abc", "https://x") == 7
+    await gh.finish_check("o/r", 7, "success", "Nothing to fix", "text")
+    assert b'"conclusion":"success"' in done.calls[0].request.content
+    runs.mock(return_value=httpx.Response(403))
+    assert await gh.start_check("o/r", "abc", "https://x") is None
+    await gh.finish_check("o/r", None, "success", "t", "s")
+    done.mock(return_value=httpx.Response(500))
+    await gh.finish_check("o/r", 7, "success", "t", "s")

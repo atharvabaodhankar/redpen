@@ -1,5 +1,5 @@
 {% from "macros.html" import icon, mark, counts %}
-{% for name, href, words in [("Overview", "/dashboard", "home numbers"), ("Reviews", "/dashboard/reviews", "history findings"), ("Repositories", "/dashboard/repos", "switch on off"), ("Rules", "/dashboard/rules", "remember teach"), ("Settings", "/dashboard/settings", "model budget cap pause account drafts")] %}
+{% for name, href, words in [("Overview", "/dashboard", "home numbers"), ("Reviews", "/dashboard/reviews", "history findings"), ("Repositories", "/dashboard/repos", "switch on off"), ("Rules", "/dashboard/rules", "remember teach"), ("Costs", "/dashboard/costs", "total cost money spent bill price usage tokens"), ("Settings", "/dashboard/settings", "light dark theme model budget cap pause account drafts")] %}
 <a role="option" href="{{ href }}" data-text="{{ (name ~ " " ~ words)|lower }}">{{ icon("next") }}<b>{{ name }}</b></a>
 {% endfor %}
 {% for r in repos %}

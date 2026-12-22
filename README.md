@@ -22,6 +22,8 @@ done, the summary replaces that card in the same comment.
 - **Inline comments** labelled Must fix, Should fix or Nice to have. Fixes come as GitHub
   suggested changes, so the author can commit them from the comment.
 - **Proof** under each proven comment: the test that failed, folded away until needed.
+- **A check** in the PR's list of checks. It fails while something must be fixed, and has a
+  Re-run button.
 
 Before it writes anything, redpen reads the code around the change, finds every caller
 with Tree-sitter, and runs Ruff and ESLint with only their bug rules on.
@@ -50,6 +52,7 @@ instructions.
 - **Reviews**: every review with its findings. Paste a pull request link to start one.
 - **Repositories**: switch each one on or off, or give it its own settings.
 - **Rules**: everything redpen has learned. Add a rule or remove one.
+- **Costs**: what the models cost in total, by month, repository, model and review.
 - **Settings**: when to review, what to comment on, which model, who may use it, and budgets.
 
 <img src="docs/img/dashboard.png" alt="The redpen dashboard, with sample data" width="720">

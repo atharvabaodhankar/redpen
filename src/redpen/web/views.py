@@ -2,12 +2,14 @@
 
 import re
 from collections import Counter
-from datetime import datetime, timedelta, tzinfo
+from datetime import UTC, datetime, timedelta, tzinfo
 
 from markupsafe import Markup, escape
 
 STALE = 15 * 60  # a review "running" longer than this lost its server
 RANGES = {7: "7 days", 30: "30 days", 90: "90 days"}
+COST_TOPS = [round(m * 10**e, 6) for e in range(-3, 4) for m in (2, 4, 6, 10)]  # chart top lines
+EVERY = {7: 1, 30: 5, 90: 3}  # the charts label every nth column
 
 WHEN = {
     "push": ("Every push", "When the pull request opens, then again on each push."),
@@ -33,6 +35,8 @@ def code(text: str) -> Markup:
 
 
 def money(usd: float) -> str:
+    if 0 < usd < 0.0005:
+        return "<$0.001"
     return f"${usd:,.2f}" if usd >= 0.1 or not usd else f"${usd:.3f}"
 
 
@@ -58,10 +62,13 @@ def tidy(r: dict, now: float) -> dict:
     status = r.get("status", "done")
     if status == "running" and now - r["at"] > STALE:
         status = "failed"
+    earlier = len(r.get("open", [])) - must
     if status != "done":
         verdict = "Reviewing now" if status == "running" else "Could not finish"
     elif must:
         verdict = f"{must} to fix before merging"
+    elif earlier > 0:
+        verdict = f"{earlier} still to fix from an earlier review"
     else:
         verdict = "Some improvements" if total else "Nothing to fix"
     return r | {
@@ -105,6 +112,18 @@ def _top(peak: int) -> int:
     return next(t for m in (1, 10, 100, 1000) for t in (2 * m, 4 * m, 6 * m, 10 * m) if t >= peak)
 
 
+def _columns(reviews: list[dict], start: datetime, step: int, days: int):
+    """The chart's columns, each with the reviews that fall inside it."""
+    for i in range(13 if step == 7 else days):
+        day = start + timedelta(days=i * step)
+        end = day + timedelta(days=step)
+        last = end - timedelta(days=1)
+        short = f"{day.day} {day:%b}"
+        inside = [r for r in reviews if day.timestamp() <= r["at"] < end.timestamp()]
+        name = f"{short} to {last.day} {last:%b}" if step == 7 else short
+        yield {"name": name, "short": short, "reviews": len(inside)}, inside
+
+
 def overview(reviews: list[dict], days: int, now: float, zone: tzinfo) -> dict:
     """The numbers, the chart and the per-repo bars for one period."""
     before, start, step = window(days, now, zone)
@@ -112,22 +131,9 @@ def overview(reviews: list[dict], days: int, now: float, zone: tzinfo) -> dict:
     current = [r for r in reviews if r["at"] >= cut]
     previous = [r for r in reviews if before.timestamp() <= r["at"] < cut]
     columns = []
-    for i in range(13 if step == 7 else days):
-        day = start + timedelta(days=i * step)
-        end = day + timedelta(days=step)
-        inside = [r for r in current if day.timestamp() <= r["at"] < end.timestamp()]
+    for column, inside in _columns(current, start, step, days):
         counts = {k: sum(r["counts"][k] for r in inside) for k in SEVERITY}
-        last = end - timedelta(days=1)
-        name = f"{day.day} {day:%b}" + (f" to {last.day} {last:%b}" if step == 7 else "")
-        columns.append(
-            {
-                "name": name,
-                "short": f"{day.day} {day:%b}",
-                "reviews": len(inside),
-                "counts": counts,
-                "total": sum(counts.values()),
-            }
-        )
+        columns.append(column | {"counts": counts, "total": sum(counts.values())})
     by_repo, by_file = Counter(), Counter()
     for r in current:
         by_repo[r["repo"]] += r["total"]
@@ -139,5 +145,48 @@ def overview(reviews: list[dict], days: int, now: float, zone: tzinfo) -> dict:
         "files": by_file.most_common(5),
         "columns": columns,
         "top": _top(max(c["total"] for c in columns)),
-        "every": {7: 1, 30: 5, 90: 3}[days],  # label every nth column
+        "every": EVERY[days],
+    }
+
+
+def costs(
+    spend: dict[tuple[str, str], float], reviews: list[dict], days: int, now: float, zone: tzinfo
+) -> dict:
+    """What the models cost: in total from the spending record, in detail from the reviews."""
+    months: Counter = Counter()
+    for (_, when), usd in spend.items():
+        months[when] += usd
+    this = datetime.fromtimestamp(now, UTC).strftime("%Y-%m")  # spending is kept in UTC months
+    _, start, step = window(days, now, zone)
+    priced = [r for r in reviews if "usd" in r]
+    current = [r for r in priced if r["at"] >= start.timestamp()]
+    by_repo, by_model = Counter(), Counter()
+    for r in current:
+        by_repo[r["repo"]] += r["usd"]
+        by_model[r.get("model", "")] += r["usd"]
+    columns = [
+        c | {"usd": sum(r["usd"] for r in inside)}
+        for c, inside in _columns(current, start, step, days)
+    ]
+    total, on_reviews = sum(spend.values()), sum(r["usd"] for r in priced)
+    peak = max(c["usd"] for c in columns)
+    return {
+        "total": total,
+        "month": months[this],
+        "months": [
+            (f"{datetime.strptime(when, '%Y-%m'):%B %Y}", usd)
+            for when, usd in sorted(months.items(), reverse=True)[:12]
+            if usd
+        ],
+        "average": on_reviews / len(priced) if priced else 0,
+        "reviews": len(priced),
+        "other": max(total - on_reviews, 0),
+        "tokens": sum(r.get("tokens", 0) for r in priced),
+        "period": sum(c["usd"] for c in columns),
+        "repos": by_repo.most_common(5),
+        "models": by_model.most_common(),
+        "dearest": sorted(current, key=lambda r: -r["usd"])[:5],
+        "columns": columns,
+        "top": next(t for t in COST_TOPS if t >= peak),
+        "every": EVERY[days],
     }

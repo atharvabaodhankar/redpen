@@ -3,7 +3,7 @@
 {% block title %}Settings{% endblock %}
 {% block main %}
 <header class="top"><div><h1>Settings</h1><p>These apply everywhere, unless a repository has its own.</p></div>
-  <nav class="tabs" aria-label="Sections"><a href="#reviews">Reviews</a><a href="#model">Model</a><a href="#accounts">Budgets</a><a href="#install">Installation</a></nav></header>
+  <nav class="tabs" aria-label="Sections"><a href="#reviews">Reviews</a><a href="#model">Model</a><a href="#accounts">Budgets</a><a href="#look">Appearance</a><a href="#install">Installation</a></nav></header>
 
 <section class="group" id="reviews" aria-labelledby="h1">
   <div><h2 id="h1">Reviews</h2><p>How redpen behaves on every pull request.</p></div>
@@ -44,6 +44,15 @@
     <form method="post" action="/dashboard/do" class="add"><label><span class="sr">GitHub account</span><input name="owner" required maxlength="39" pattern="[A-Za-z0-9][A-Za-z0-9\-]*" autocomplete="off" spellcheck="false" placeholder="GitHub account or organisation"></label><button class="btn" name="do" value="allow">{{ icon("plus") }}Allow account</button></form>
     <form method="post" action="/dashboard/do" class="usd line"><span>Budget for accounts without their own</span><label><span class="sr">Default monthly budget in dollars</span><i>$</i><input name="usd" type="number" min="0" max="100" step="0.01" required value="{{ "%.2f"|format(config.default_cap_usd) }}"></label><button class="btn small" name="do" value="default_cap">Set</button></form>
   </div>
+</section>
+
+<section class="group" id="look" aria-labelledby="h5">
+  <div><h2 id="h5">Appearance</h2><p>Only for this browser. It changes right away.</p></div>
+  <div class="settings"><div class="picks">
+    {% for key, name, text in [("", "Same as this device", "Changes when your device does."), ("light", "Light", "White paper, dark ink."), ("dark", "Dark", "Easier on the eyes at night.")] %}
+    <label class="pick"><input type="radio" name="theme" value="{{ key }}"{% if key == theme %} checked{% endif %}><b>{{ name }}</b><small>{{ text }}</small></label>
+    {% endfor %}
+  </div></div>
 </section>
 
 <section class="group" id="install" aria-labelledby="h4">

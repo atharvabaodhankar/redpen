@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon, review_row %}
+{% block title %}Costs{% endblock %}
+{% macro bars(rows) %}<ol class="bars cost">{% for href, name, usd in rows %}<li>{% if href %}<a href="{{ href }}">{% else %}<div>{% endif %}<span>{{ name }}</span><u>{{ usd|money }}</u><i style="width:{{ (100 * usd / rows[0][2])|round(1) if rows[0][2] else 0 }}%"></i>{% if href %}</a>{% else %}</div>{% endif %}</li>{% endfor %}</ol>{% endmacro %}
+{% block main %}
+<header class="top">
+  <div>
+    <h1><em>{{ c.total|money }}<svg viewBox="0 0 300 16" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M3 9C60 3 110 13 170 7S262 5 297 8"/></svg></em> spent in total</h1>
+    <p>What the models have cost since you started, including replies and reviews that failed.</p>
+  </div>
+  <div class="ends"><a class="btn" href="/dashboard/settings#accounts">Change budgets</a></div>
+</header>
+
+<dl class="figures four">
+  <div><dt>This month</dt><dd>{{ c.month|money }}</dd><small>{% if accounts %}of {{ accounts|sum(attribute="cap")|money }} budget{% else %}&nbsp;{% endif %}</small></div>
+  <div><dt>Average review</dt><dd>{{ c.average|money }}</dd><small>over {{ c.reviews }} review{{ "s" if c.reviews != 1 }}</small></div>
+  <div><dt>Replies and other</dt><dd>{{ c.other|money }}</dd><small>not part of a saved review</small></div>
+  <div><dt>Tokens read and written</dt><dd>{{ "{:,}".format(c.tokens) }}</dd><small>in reviews</small></div>
+</dl>
+
+<div class="split">
+  <section class="chart" aria-labelledby="chart">
+    <div class="head"><h2 id="chart">Review cost {{ "each week" if days == 90 else "each day" }}: {{ c.period|money }}</h2>
+      <nav class="tabs" aria-label="Period">{% for n, name in ranges.items() %}<a href="/dashboard/costs?days={{ n }}"{% if n == days %} aria-current="true"{% endif %}>{{ name }}</a>{% endfor %}</nav></div>
+    <div class="plot wide-axis">
+      <div class="lines" aria-hidden="true"><span>${{ "%g"|format(c.top) }}</span><span>${{ "%g"|format(c.top / 2) }}</span><span>$0</span></div>
+      <ol>
+        {% for d in c.columns %}
+        <li tabindex="0">
+          <span class="bar">{% if d.usd %}<i class="usd-bar" style="height:{{ (100 * d.usd / c.top)|round(2) }}%"></i>{% endif %}</span>
+          <span class="day{% if (loop.length - loop.index) % c.every %} skip-label{% endif %}" aria-hidden="true">{{ d.short }}</span>
+          <span class="tip{% if loop.index0 < loop.length / 4 %} left{% elif loop.index0 >= loop.length * 3 / 4 %} right{% endif %}"><b>{{ d.name }}</b>{% if d.reviews %}<span>Cost<u>{{ d.usd|money }}</u></span><small>{{ d.reviews }} review{{ "s" if d.reviews != 1 }}</small>{% else %}<span>No reviews</span>{% endif %}</span>
+        </li>
+        {% endfor %}
+      </ol>
+      {% if not c.period %}<p class="empty">No review cost anything in this period.</p>{% endif %}
+    </div>
+  </section>
+  <section aria-labelledby="months">
+    <div class="head"><h2 id="months">Every month</h2></div>
+    {% if c.months %}<dl class="facts plain">{% for name, usd in c.months %}<div><dt>{{ name }}</dt><dd>{{ usd|money }}</dd></div>{% endfor %}<div class="sum"><dt>Total</dt><dd>{{ c.total|money }}</dd></div></dl>
+    {% else %}<p class="empty">Nothing spent yet.</p>{% endif %}
+  </section>
+</div>
+
+<div class="split">
+  <section aria-labelledby="dear">
+    <div class="head"><h2 id="dear">Most expensive reviews, last {{ ranges[days] }}</h2></div>
+    {% if c.dearest %}<ul class="rows costly">{% for r in c.dearest %}{{ review_row(r) }}{% endfor %}</ul>
+    {% else %}<p class="empty">No reviews in this period.</p>{% endif %}
+  </section>
+  <section aria-labelledby="where">
+    <div class="head"><h2 id="where">By repository</h2></div>
+    {% if c.repos %}{% set rows = [] %}{% for repo, usd in c.repos %}{{ rows.append(("/dashboard/repos/" ~ repo, repo.split("/")[1], usd)) or "" }}{% endfor %}{{ bars(rows) }}{% else %}<p class="empty">Nothing in this period.</p>{% endif %}
+    {% if c.models %}
+    <div class="head later"><h2>By model</h2></div>
+    {% set rows = [] %}{% for key, usd in c.models %}{{ rows.append(("", models[key].name if key in models else (key or "Not recorded"), usd)) or "" }}{% endfor %}{{ bars(rows) }}
+    {% endif %}
+  </section>
+</div>
+
+<p class="aside">redpen works these out from the tokens it used and Google's prices. Running the service itself is billed by Google and is not included.{% if project %} <a href="https://console.cloud.google.com/billing/linkedaccount?project={{ project }}">See your Google Cloud bill</a>{% endif %}</p>
+{% endblock %}

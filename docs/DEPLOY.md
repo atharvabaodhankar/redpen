@@ -87,7 +87,7 @@ GitHub → Settings → Developer settings → GitHub Apps → **New GitHub App*
 | Homepage URL | your repo URL |
 | Webhook URL | `https://redpen-<project-number>.<region>.run.app/webhook` (Cloud Run's fixed address; checked in step 7) |
 | Webhook secret | the `redpen-webhook-secret` value; create it first with step 5 |
-| Repository permissions | Contents: **Read** · Pull requests: **Read & write** · Issues: **Read & write** · Metadata: **Read** |
+| Repository permissions | Contents: **Read** · Pull requests: **Read & write** · Issues: **Read & write** · Checks: **Read & write** · Metadata: **Read** |
 | Subscribe to events | **Pull request**, **Issue comment**, **Pull request review comment** |
 | Where can it be installed | **Only on this account** (private use) |
 

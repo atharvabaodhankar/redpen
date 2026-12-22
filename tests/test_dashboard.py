@@ -10,7 +10,7 @@ from redpen.main import create_app
 from redpen.schema import Review
 from redpen.store import MemoryStore
 from redpen.web.routes import new_session, pages, valid_session
-from redpen.web.views import code, overview, tidy
+from redpen.web.views import code, costs, money, overview, tidy
 from tests.fakes import FakeBot, FakeGitHub, FakeModel
 from tests.test_review_flow import DIFF
 
@@ -61,7 +61,7 @@ async def store_with_reviews() -> MemoryStore:
 
 
 PAGES = ["", "/reviews", "/reviews/1", "/reviews/2", "/reviews/3", "/repos", "/repos/o/r"]
-PAGES += ["/rules", "/settings", "/jump", "?days=90"]
+PAGES += ["/rules", "/costs", "/costs?days=90", "/settings", "/jump", "?days=90"]
 
 
 @pytest.mark.parametrize("filled", [True, False])
@@ -134,7 +134,13 @@ async def test_buttons_change_settings():
         click(client, do="remember", repo="o/r", note="Old rule")
         click(client, do="forget", repo="o/r", note="Old rule")
         click(client, do="pr_pause", pr="o/r#7")
-    saved = {"when": "open", "post": "must_fix", "skip_drafts": False, "proofs": True}
+    saved = {
+        "when": "open",
+        "post": "must_fix",
+        "skip_drafts": False,
+        "proofs": True,
+        "fail_check": False,
+    }
     saved |= {"ignore": ["docs/*", "*.svg"], "instructions": ""}
     assert store.config == {
         "allowlist": ["friend"],
@@ -208,6 +214,38 @@ def test_overview_compares_with_the_period_before():
     assert [c["total"] for c in o["columns"]] == [2, 0, 0, 0, 0, 0, 3]
     assert o["columns"][0]["name"] == "16 Dec" and o["repos"] == [("o/r", 5)]
     assert sum(c["reviews"] for c in overview(reviews, 90, now, UTC)["columns"]) == 4
+
+
+def test_costs_add_up():
+    now = datetime(2026, 12, 22, 12, tzinfo=UTC).timestamp()
+
+    def saved(days_ago, usd, **more):
+        r = {"id": "x", "repo": "o/r", "number": 1, "at": now - days_ago * 86400, "usd": usd}
+        return tidy(r | {"tokens": 100} | more, now)
+
+    spend = {("o", "2026-12"): 0.75, ("p", "2026-12"): 0.25, ("o", "2026-11"): 0.5}
+    reviews = [saved(0, 0.25, model="m"), saved(1, 0.5, repo="o/s"), saved(40, 0.5)]
+    running = tidy({"id": "y", "repo": "o/r", "number": 2, "at": now, "status": "running"}, now)
+    c = costs(spend, [running, *reviews], 7, now, UTC)
+    assert (c["total"], c["month"], c["other"]) == (1.5, 1.0, 0.25)
+    assert c["months"] == [("December 2026", 1.0), ("November 2026", 0.5)]
+    assert (c["reviews"], c["tokens"], c["period"]) == (3, 300, 0.75)
+    assert [d["usd"] for d in c["columns"]] == [0, 0, 0, 0, 0, 0.5, 0.25]
+    assert c["repos"] == [("o/s", 0.5), ("o/r", 0.25)] and c["models"] == [("", 0.5), ("m", 0.25)]
+    assert [r["usd"] for r in c["dearest"]] == [0.5, 0.25] and c["top"] == 0.6
+    assert costs({}, [], 90, now, UTC)["total"] == 0
+
+
+def test_money_never_rounds_a_cost_to_nothing():
+    assert [money(n) for n in (0, 0.0001, 0.0018, 0.25)] == ["$0.00", "<$0.001", "$0.002", "$0.25"]
+
+
+@pytest.mark.parametrize(("cookie", "sent"), [("light", True), ("dark", True), ("x", False)])
+async def test_light_and_dark_are_remembered(cookie, sent):
+    with client_for() as client:
+        client.cookies.set("theme", cookie)
+        for page in ("/dashboard", "/login", "/dashboard/nope"):
+            assert (f'data-theme="{cookie}"' in client.get(page).text) is sent
 
 
 def test_a_review_that_lost_its_server_is_shown_as_failed():

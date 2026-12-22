@@ -1,9 +1,24 @@
 // Small helpers on top of plain HTML forms. Every button also works without this file,
 // except search and "Review a PR".
-const $ = (q, root = document) => root.querySelector(q);
-const $$ = (q, root = document) => [...root.querySelectorAll(q)];
+const $ = (q, within = document) => within.querySelector(q);
+const $$ = (q, within = document) => [...within.querySelectorAll(q)];
 
 document.cookie = `tz=${new Date().getTimezoneOffset()}; path=/; max-age=31536000; samesite=lax; secure`;
+
+// ---- light or dark ----
+// Kept in a cookie so the server sends the right one and the page never flashes.
+const root = document.documentElement;
+const setTheme = (theme) => {
+  document.cookie = `theme=${theme}; path=/; max-age=${theme ? 31536000 : 0}; samesite=lax; secure`;
+  if (theme) root.dataset.theme = theme;
+  else delete root.dataset.theme;
+  for (const radio of $$("[name=theme]")) radio.checked = radio.value === theme;
+};
+$("[data-flip]")?.addEventListener("click", () => {
+  const now = root.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  setTheme(now === "dark" ? "light" : "dark");
+});
+for (const radio of $$("[name=theme]")) radio.addEventListener("change", () => setTheme(radio.value));
 
 // Someone without a GitHub picture: the first letter behind it stays.
 for (const img of $$(".face img")) {

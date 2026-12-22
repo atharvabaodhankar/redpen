@@ -21,6 +21,7 @@ class RepoConfig:
     post: str = "nice_to_have"
     skip_drafts: bool = True
     proofs: bool = True
+    fail_check: bool = True  # a must-fix finding fails the PR's redpen check
     ignore: list[str] = field(default_factory=lambda: list(DEFAULT_IGNORE))
     instructions: str = ""  # team habits the reviewer should respect
 

@@ -10,6 +10,7 @@ from redpen.github.auth import InstallationTokens
 from redpen.github.client import GitHubClient
 from redpen.llm import MODELS, chat_model
 from redpen.meter import Meter
+from redpen.render import check_result
 from redpen.repo_config import CONFIG_PATH, dashboard_config, parse_config
 from redpen.review import files_to_review, review_pull_request
 from redpen.sandbox.client import make_sandbox
@@ -55,8 +56,12 @@ class Bot:
             repos = []
             for installation in await self.tokens.as_app("/app/installations"):
                 gh = await self.github(installation["id"])
-                manage = installation["html_url"]
-                repos += [r | {"manage_url": manage} for r in await gh.repositories()]
+                extra = {
+                    "manage_url": installation["html_url"],
+                    "app_slug": installation["app_slug"],
+                    "checks": installation["permissions"].get("checks") == "write",
+                }
+                repos += [r | extra for r in await gh.repositories()]
             self._repos = (time.time(), repos)
         return repos
 
@@ -93,6 +98,8 @@ class Bot:
                 await self.on_comment(payload)
             elif event == "pull_request_review_comment" and payload.get("action") == "created":
                 await self.on_review_comment(payload)
+            elif event in {"check_run", "check_suite"} and payload.get("action") == "rerequested":
+                await self.on_rerun(payload, payload[event]["pull_requests"])
         except Exception:
             log.exception("failed to handle %s event", event)
 
@@ -115,6 +122,30 @@ class Bot:
         if spent >= cap:
             log.warning("%s reached its monthly cap ($%.2f of $%.2f)", owner, spent, cap)
         return spent < cap
+
+    async def on_rerun(self, payload: dict[str, Any], prs: list[dict]) -> None:
+        """Someone pressed Re-run on redpen's check."""
+        repo = payload["repository"]["full_name"]
+        if not await self.allowed(repo):
+            return
+        gh = await self.github(payload["installation"]["id"])
+        if await gh.permission(repo, payload["sender"]["login"]) not in WRITERS:
+            return
+        for number in (pr["number"] for pr in prs):
+            await self.store.set_pr_paused(repo, number, False)
+            pr = await gh.pull(repo, number)
+            await self.on_pull_request(
+                {**payload, "action": "opened", "pull_request": pr}, requested=True
+            )
+
+    async def still_open(self, repo: str, number: int, unread: set[str]) -> list[dict]:
+        """Must-fix findings from the last review, in files this one does not read. A push is
+        reviewed on its own, so without these an unrelated push would look safe to merge."""
+        if not unread:
+            return []
+        done = [r for r in await self.store.pr_reviews(repo, number) if r.get("status") == "done"]
+        last = max(done, key=lambda r: r["at"], default={})
+        return [f for f in last.get("open", []) if f["path"] in unread]
 
     async def on_pull_request(self, payload: dict[str, Any], requested: bool = False) -> None:
         """requested: a collaborator asked for this review, so outside authors are fine."""
@@ -152,8 +183,13 @@ class Bot:
                 )
             return
 
-        files = await files_to_review(gh, payload, cfg)
-        if not files:
+        files, unread = await files_to_review(gh, payload, cfg)
+        still_open = await self.still_open(repo, pr["number"], unread)
+        if not files:  # nothing to read, but the new commit still needs its check
+            nothing = {"found": [], "must_fix": 0, "summary": "No changes that redpen reads."}
+            result = check_result(nothing | {"open": still_open}, cfg.fail_check)
+            url = f"https://github.com/{repo}/pull/{pr['number']}"
+            await gh.finish_check(repo, await gh.start_check(repo, pr["head"]["sha"], url), *result)
             return
 
         meter, started = Meter(), time.monotonic()
@@ -179,6 +215,7 @@ class Bot:
                 self.sandbox,
                 [meter],
                 self.settings.command_prefix,
+                still_open,
             )
         finally:  # a failed review still cost money
             usd = self.cost_usd(meter, config)

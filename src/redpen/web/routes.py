@@ -104,7 +104,9 @@ async def form_of(request: Request) -> dict[str, str]:
     return {k: v[-1].strip() for k, v in fields.items()}
 
 
-def html(name: str, status: int = 200, **data) -> HTMLResponse:
+def html(request: Request, name: str, status: int = 200, **data) -> HTMLResponse:
+    theme = request.cookies.get("theme")  # app.js sets it; without it, the device decides
+    data["theme"] = theme if theme in {"light", "dark"} else ""
     return HTMLResponse(pages.get_template(name).render(**data), status, headers=HEADERS)
 
 
@@ -114,8 +116,8 @@ def home(bot: Annotated[Bot, Depends(dashboard_bot)]) -> RedirectResponse:
 
 
 @router.get("/login")
-def login_page(bot: Annotated[Bot, Depends(dashboard_bot)]) -> HTMLResponse:
-    return html("login.html")
+def login_page(request: Request, bot: Annotated[Bot, Depends(dashboard_bot)]) -> HTMLResponse:
+    return html(request, "login.html")
 
 
 @router.post("/login", dependencies=[Depends(same_origin)])
@@ -123,7 +125,7 @@ async def login(request: Request, bot: Annotated[Bot, Depends(dashboard_bot)]) -
     password = bot.settings.dashboard_token.get_secret_value()
     given = (await form_of(request)).get("password", "")
     if not hmac.compare_digest(given.encode(), password.encode()):
-        return html("login.html", 401, wrong=True)
+        return html(request, "login.html", 401, wrong=True)
     response = RedirectResponse("/dashboard", 303)
     response.set_cookie(
         "session",
@@ -158,6 +160,7 @@ async def page(request: Request, bot: Bot, name: str, **data) -> HTMLResponse:
     """Render a page inside the app's frame, with any message left by the last action."""
     kind, _, said = unquote(request.cookies.get("said", "")).partition("|")
     response = html(
+        request,
         name,
         config=await bot.store.get_config(),
         path=request.url.path,
@@ -237,7 +240,8 @@ async def current_pulse(bot: SignedIn) -> dict[str, str]:
 @router.get("/dashboard/jump")
 async def jump(request: Request, bot: SignedIn) -> HTMLResponse:
     """What the quick search can go to. Loaded the first time it opens."""
-    return html("jump.html", repos=await installed(bot) or [], reviews=await latest(bot, 30))
+    repos, reviews = await installed(bot) or [], await latest(bot, 30)
+    return html(request, "jump.html", repos=repos, reviews=reviews)
 
 
 @router.get("/dashboard/reviews")
@@ -344,6 +348,24 @@ async def rules_page(request: Request, bot: SignedIn) -> HTMLResponse:
     )
 
 
+@router.get("/dashboard/costs")
+async def costs_page(request: Request, bot: SignedIn, days: int = 30) -> HTMLResponse:
+    days = days if days in views.RANGES else 30
+    config = await bot.store.get_config()
+    spend, reviews = await bot.store.all_spend(), await latest(bot, 1000)
+    return await page(
+        request,
+        bot,
+        "costs.html",
+        days=days,
+        ranges=views.RANGES,
+        c=views.costs(spend, reviews, days, time.time(), zone_of(request)),
+        models=MODELS,
+        accounts=await accounts(bot, config),
+        project=bot.settings.gcp_project,
+    )
+
+
 @router.get("/dashboard/settings")
 async def settings_page(request: Request, bot: SignedIn) -> HTMLResponse:
     config = await bot.store.get_config()
@@ -417,6 +439,7 @@ def review_settings_in(form: dict[str, str]) -> dict:
         "post": form["post"],
         "skip_drafts": "skip_drafts" in form,
         "proofs": "proofs" in form,
+        "fail_check": "fail_check" in form,
         "ignore": [line[:200] for line in ignore[:50]],
         "instructions": form.get("instructions", "")[:4000],
     }
@@ -569,5 +592,5 @@ def install(app: FastAPI) -> None:
     @app.exception_handler(404)
     async def not_found(request: Request, exc: HTTPException) -> Response:
         if request.url.path.startswith("/dashboard"):
-            return html("missing.html", 404)
+            return html(request, "missing.html", 404)
         return Response("Not Found", 404)

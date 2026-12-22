@@ -67,6 +67,7 @@
 </fieldset>
 <div class="toggles">
   {{ toggle("proofs", s.proofs, "Prove bugs with a test", "Writes a small test for a suspected bug and runs it in a locked-down sandbox before commenting.") }}
+  {{ toggle("fail_check", s.fail_check, "Fail the check when something must be fixed", "The pull request shows a red cross until it is fixed. When off, it shows a grey mark.") }}
   {{ toggle("skip_drafts", s.skip_drafts, "Skip drafts", "Waits until a pull request is marked ready for review.") }}
 </div>
 <label class="field"><b>Instructions</b><small>Anything a reviewer on this team should know. Plain sentences work best.</small>

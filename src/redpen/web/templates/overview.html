@@ -30,11 +30,12 @@
 {% endfor %}
 
 {% set low = accounts|selectattr("share", "ge", 0.8)|list %}
-{% if failed or paused or blocked or low or repos is none or not accounts %}
+{% if failed or paused or blocked or low or repos is none or not accounts or repos|rejectattr("checks")|list %}
 <section class="needs" aria-labelledby="needs">
   <h2 id="needs">Needs your attention</h2>
   <ul>
     {% if repos is none %}<li><p><b>GitHub is not answering.</b> The repository list may be out of date. Reload in a minute.</p></li>{% endif %}
+    {% if repos and not repos[0].checks %}<li><p><b>redpen is missing from the checks list</b> on pull requests. Give the app the Checks permission, read and write.</p><a class="btn small" href="https://github.com/settings/apps/{{ repos[0].app_slug }}/permissions">Open app permissions</a></li>{% endif %}
     {% for owner in blocked %}<li><p><b>{{ owner }} installed redpen</b> but is not allowed to use it yet.</p>{{ act("allow", "Allow", {"owner": owner}, "small") }}</li>{% endfor %}
     {% if not accounts and not blocked %}<li><p><b>Nobody is allowed yet.</b> Add your GitHub account to start reviews.</p><a class="btn small" href="/dashboard/settings#accounts">Add an account</a></li>{% endif %}
     {% for a in low %}<li><p><b>{{ a.owner }} {{ "has used up its budget" if a.share >= 1 else "is close to its budget" }}.</b> {{ a.spent|money }} of {{ a.cap|money }} spent this month.</p><a class="btn small" href="/dashboard/settings#accounts">Change the budget</a></li>{% endfor %}
@@ -49,7 +50,7 @@
   <div><dt>Must fix</dt><dd>{{ o.now.must }}</dd>{{ was(o.before.must if o.before) }}</div>
   <div><dt>Proven</dt><dd>{{ o.now.proven }}</dd>{{ was(o.before.proven if o.before) }}</div>
   <div><dt>Average time</dt><dd>{{ o.now.seconds|took or "–" }}</dd>{{ was((o.before.seconds|took or "none") if o.before) }}</div>
-  <div><dt>Spent</dt><dd>{{ o.now.usd|money }}</dd>{{ was(o.before.usd|money if o.before) }}</div>
+  <div><dt><a href="/dashboard/costs">Spent{{ icon("next") }}</a></dt><dd>{{ o.now.usd|money }}</dd>{{ was(o.before.usd|money if o.before) }}</div>
 </dl>
 
 <div class="split">
@@ -90,7 +91,7 @@
     {% else %}<div class="blank"><p><b>Nothing reviewed yet</b>Open a pull request, or paste a link to one and redpen starts right away.</p><button class="btn" type="button" data-open="jump">{{ icon("plus") }}Review a PR</button></div>{% endif %}
   </section>
   <section aria-labelledby="budget">
-    <div class="head"><h2 id="budget">Budget this month</h2><a href="/dashboard/settings#accounts">Change{{ icon("next") }}</a></div>
+    <div class="head"><h2 id="budget">Budget this month</h2><a href="/dashboard/costs">All costs{{ icon("next") }}</a></div>
     {% for a in accounts %}
     <div class="budget"><p><b>{{ a.owner }}</b><span>{{ a.spent|money }} of {{ a.cap|money }}</span></p>
       <span class="meter{% if a.share >= 0.8 %} high{% endif %}" role="meter" aria-label="{{ a.owner }} budget" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ (a.share * 100)|round|int }}"><i style="width:{{ (a.share * 100)|round(1) }}%"></i></span></div>

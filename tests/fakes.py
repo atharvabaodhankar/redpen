@@ -19,6 +19,7 @@ class FakeGitHub:
         self.reviews: list[dict] = []
         self.summaries: list[str] = []  # what the "working" comment became
         self.reactions: list[tuple[int, str]] = []
+        self.checks: list[dict] = []
         self.push_diff: str | None = None
         self.repo_files: dict[str, str] | None = None  # None: tarball unavailable
         self.thread: list[dict] = []
@@ -44,6 +45,14 @@ class FakeGitHub:
 
     async def review(self, repo, number, commit_id, body, comments):
         self.reviews.append({"commit_id": commit_id, "body": body, "comments": comments})
+
+    async def start_check(self, repo, sha, url):
+        self.checks.append({"sha": sha, "url": url})
+        return len(self.checks)
+
+    async def finish_check(self, repo, check_id, conclusion, title, summary):
+        done = {"conclusion": conclusion, "title": title, "summary": summary}
+        self.checks[check_id - 1] |= done
 
     async def permission(self, repo, user):
         return self.perm
@@ -87,7 +96,8 @@ class FakeBot(Bot):
 
     async def repos(self):
         return [
-            {"full_name": "o/r", "private": True, "description": "", "manage_url": "https://gh/i/9"}
+            {"full_name": "o/r", "private": True, "description": "", "checks": True}
+            | {"manage_url": "https://gh/i/9", "app_slug": "redpen-o"}
         ]
 
     async def installation_for(self, repo):
