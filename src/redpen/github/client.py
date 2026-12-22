@@ -1,0 +1,64 @@
+import base64
+from typing import Any
+
+import httpx
+
+
+class GitHubClient:
+    """Thin wrapper over the GitHub REST calls redpen needs, for one installation."""
+
+    def __init__(
+        self, http: httpx.AsyncClient, token: str, api_url: str = "https://api.github.com"
+    ):
+        self._http = http
+        self._api = api_url.rstrip("/")
+        self._headers = {
+            "Authorization": f"Bearer {token}",
+            "Accept": "application/vnd.github+json",
+            "X-GitHub-Api-Version": "2022-11-28",
+        }
+
+    async def _request(self, method: str, path: str, **kwargs: Any) -> httpx.Response:
+        headers = {**self._headers, **kwargs.pop("headers", {})}
+        resp = await self._http.request(method, f"{self._api}{path}", headers=headers, **kwargs)
+        resp.raise_for_status()
+        return resp
+
+    async def pr_diff(self, repo: str, number: int) -> str:
+        resp = await self._request(
+            "GET",
+            f"/repos/{repo}/pulls/{number}",
+            headers={"Accept": "application/vnd.github.diff"},
+        )
+        return resp.text
+
+    async def file_text(self, repo: str, path: str, ref: str) -> str | None:
+        """File contents at a ref, or None if it does not exist."""
+        try:
+            resp = await self._request("GET", f"/repos/{repo}/contents/{path}", params={"ref": ref})
+        except httpx.HTTPStatusError as e:
+            if e.response.status_code == 404:
+                return None
+            raise
+        return base64.b64decode(resp.json()["content"]).decode(errors="replace")
+
+    async def comment(self, repo: str, number: int, body: str) -> None:
+        await self._request("POST", f"/repos/{repo}/issues/{number}/comments", json={"body": body})
+
+    async def review(
+        self, repo: str, number: int, commit_id: str, body: str, comments: list[dict]
+    ) -> None:
+        await self._request(
+            "POST",
+            f"/repos/{repo}/pulls/{number}/reviews",
+            json={"commit_id": commit_id, "body": body, "event": "COMMENT", "comments": comments},
+        )
+
+    async def permission(self, repo: str, user: str) -> str:
+        """The user's permission on the repo: admin, maintain, write, triage, read or none."""
+        resp = await self._request("GET", f"/repos/{repo}/collaborators/{user}/permission")
+        return resp.json()["permission"]
+
+    async def tarball(self, repo: str, ref: str) -> bytes:
+        resp = await self._request("GET", f"/repos/{repo}/tarball/{ref}", follow_redirects=True)
+        return resp.content
