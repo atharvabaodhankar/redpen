@@ -237,6 +237,7 @@ i.nice_to_have { background: var(--nice); }
 
 .repos { border-top: 1px solid var(--line); }
 .repos li { display: flex; align-items: center; gap: 18px; padding-right: 10px; border-bottom: 1px solid var(--line); }
+.repos form { display: flex; }
 .repos li > a { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto 96px 112px 74px; align-items: center; gap: 6px 22px; padding: 14px 10px; border-radius: var(--r); text-decoration: none; }
 .repos li > a:hover { background: var(--hover); }
 .repos .what b { display: flex; align-items: center; gap: 6px; font-size: 15px; }
