@@ -13,7 +13,8 @@ uv run uvicorn redpen.main:app --reload   # local server on :8000
 uv run redpen-admin status                # allowlist, pause, caps, spend
 ```
 
-Deploying: follow [docs/DEPLOY.md](docs/DEPLOY.md) top to bottom.
+A push to `main` deploys both services once the tests pass (`.github/workflows/ci.yml`).
+First-time setup: follow [docs/DEPLOY.md](docs/DEPLOY.md) top to bottom.
 
 ## Layout
 
@@ -35,7 +36,7 @@ Deploying: follow [docs/DEPLOY.md](docs/DEPLOY.md) top to bottom.
 | `src/redpen/meter.py` | Counts tokens of every model call, so spend is charged even on failure |
 | `src/redpen/repo_config.py` | `.redpen.yml` parsing |
 | `src/redpen/store.py` | Firestore (prod) or memory (tests): allowlist, pauses, spend, history |
-| `src/redpen/dashboard.py` | `/dashboard` page |
+| `src/redpen/dashboard.py` | `/dashboard` page; its buttons run the same code as `redpen-admin` |
 | `src/redpen/admin.py` | `redpen-admin` command |
 | `tests/fakes.py` | Fake GitHub, fake model, payload builders |
 | `tests/scripted_model.py` | Chat model that replays scripted tool calls, for agent tests |

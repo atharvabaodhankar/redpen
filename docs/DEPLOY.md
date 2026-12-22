@@ -204,6 +204,8 @@ uv run redpen-admin cap default 1.00         # USD per owner per month (about â‚
 uv run redpen-admin status
 ```
 
+You can also do all of this with the buttons on `/dashboard`.
+
 Other commands: `allow <friend>`, `disallow <owner>`, `cap <owner> <usd>`,
 `pause` (stops every review at once), `resume`.
 
@@ -258,6 +260,8 @@ stop spending. redpen's own spending cap (in Firestore) is what stops reviews.
 ## 13. Teardown (stop all billing)
 
 ```bash
+gcloud iam workload-identity-pools delete redpen-github --location=global --quiet
+gcloud iam service-accounts delete "redpen-deployer@${PROJECT_ID}.iam.gserviceaccount.com" --quiet
 gcloud run services delete "$SERVICE" --region "$REGION" --quiet
 gcloud run services delete redpen-sandbox --region "$REGION" --quiet
 gcloud compute networks subnets delete redpen-sandbox-subnet --region "$REGION" --quiet
@@ -281,3 +285,55 @@ If the project is shared with other apps, check that `cloud-run-source-deploy` a
 
 Firestore's free tier covers redpen's small usage. If the project holds nothing but redpen, you can
 remove everything by deleting it: `gcloud projects delete "$PROJECT_ID"`. Also uninstall or delete the GitHub App.
+
+## 14. Deploy on every push to main (optional)
+
+`.github/workflows/ci.yml` runs the tests, builds one image and deploys both services. GitHub
+signs in with short-lived tokens, so no Google key is stored. Only the `main` branch of your
+repo can use it, and it can change only redpen's two services. Do this after steps 6 and 8.
+
+```bash
+export REPO="<you>/redpen"
+export REPO_ID=$(gh api "repos/$REPO" -q .id)
+export DEPLOYER="redpen-deployer@${PROJECT_ID}.iam.gserviceaccount.com"
+export POOL="projects/$(gcloud projects describe "$PROJECT_ID" --format='value(projectNumber)')/locations/global/workloadIdentityPools/redpen-github"
+
+gcloud services enable iamcredentials.googleapis.com sts.googleapis.com
+gcloud iam service-accounts create redpen-deployer --display-name="redpen deploys from GitHub"
+gcloud iam workload-identity-pools create redpen-github --location=global
+gcloud iam workload-identity-pools providers create-oidc github --location=global \
+  --workload-identity-pool=redpen-github \
+  --issuer-uri="https://token.actions.githubusercontent.com" \
+  --attribute-mapping="google.subject=assertion.sub,attribute.repository_id=assertion.repository_id" \
+  --attribute-condition="assertion.repository_id == '${REPO_ID}' && assertion.ref == 'refs/heads/main'"
+
+gcloud iam service-accounts add-iam-policy-binding "$DEPLOYER" \
+  --role=roles/iam.workloadIdentityUser \
+  --member="principalSet://iam.googleapis.com/${POOL}/attribute.repository_id/${REPO_ID}"
+for S in redpen redpen-sandbox; do
+  gcloud run services add-iam-policy-binding "$S" --region "$REGION" \
+    --member="serviceAccount:${DEPLOYER}" --role=roles/run.developer
+done
+for A in redpen-runner redpen-sandbox; do
+  gcloud iam service-accounts add-iam-policy-binding "$A@${PROJECT_ID}.iam.gserviceaccount.com" \
+    --member="serviceAccount:${DEPLOYER}" --role=roles/iam.serviceAccountUser
+done
+gcloud artifacts repositories add-iam-policy-binding cloud-run-source-deploy --location "$REGION" \
+  --member="serviceAccount:${DEPLOYER}" --role=roles/artifactregistry.writer
+
+gh variable set GCP_PROJECT -R "$REPO" -b "$PROJECT_ID"
+gh variable set GCP_REGION -R "$REPO" -b "$REGION"
+gh variable set GCP_DEPLOYER -R "$REPO" -b "$DEPLOYER"
+gh variable set GCP_WIF_PROVIDER -R "$REPO" -b "${POOL}/providers/github"
+```
+
+Each deploy stores another image, so keep only the newest three:
+
+```bash
+echo '[{"name":"keep-3","action":{"type":"Keep"},"mostRecentVersions":{"keepCount":3}},
+{"name":"delete-old","action":{"type":"Delete"},"condition":{"tagState":"any","olderThan":"1d"}}]' > cleanup.json
+gcloud artifacts repositories set-cleanup-policies cloud-run-source-deploy \
+  --location "$REGION" --policy=cleanup.json --no-dry-run
+```
+
+The pipeline changes only the code. Change settings and secrets with the commands above.
