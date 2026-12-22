@@ -1,0 +1,10 @@
+{% from "macros.html" import icon, mark, counts %}
+{% for name, href, words in [("Overview", "/dashboard", "home numbers"), ("Reviews", "/dashboard/reviews", "history findings"), ("Repositories", "/dashboard/repos", "switch on off"), ("Rules", "/dashboard/rules", "remember teach"), ("Settings", "/dashboard/settings", "model budget cap pause account drafts")] %}
+<a role="option" href="{{ href }}" data-text="{{ (name ~ " " ~ words)|lower }}">{{ icon("next") }}<b>{{ name }}</b></a>
+{% endfor %}
+{% for r in repos %}
+<a role="option" href="/dashboard/repos/{{ r.full_name }}" data-text="{{ r.full_name|lower }}">{{ icon("repos") }}<b>{{ r.full_name.split("/")[1] }}</b><small>{{ r.full_name.split("/")[0] }}</small></a>
+{% endfor %}
+{% for r in reviews %}
+<a role="option" href="/dashboard/reviews/{{ r.id }}" data-text="{{ (r.title ~ " " ~ r.repo ~ "#" ~ r.number)|lower }}">{{ icon("reviews") }}<b>{{ r.title }}</b><small>{{ r.repo.split("/")[1] }}#{{ r.number }}, {{ r.ago }}</small></a>
+{% endfor %}

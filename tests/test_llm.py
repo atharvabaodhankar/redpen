@@ -28,9 +28,12 @@ def test_vertex_maas_picks_the_api_the_model_speaks(monkeypatch, name, sent_name
     creds = SimpleNamespace(token="t", refresh=lambda request: None)
     monkeypatch.setattr("google.auth.default", lambda scopes: (creds, "p"))
     model = chat_model(
-        Settings(model=f"vertex_maas:{name}", gcp_project="p", gcp_location="global")
+        Settings(model="other:model", gcp_project="p", gcp_location="global"),
+        f"vertex_maas:{name}",  # picked on the dashboard, so it wins
+        "high",
     )
     base = "https://aiplatform.googleapis.com/v1/projects/p/locations/global"
     assert model.model_name == sent_name
     assert model.openai_api_base == f"{base}/{path}"
     assert model.use_responses_api is responses
+    assert model.reasoning == ({"effort": "high"} if responses else None)

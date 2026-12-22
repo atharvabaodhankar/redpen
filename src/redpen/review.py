@@ -1,5 +1,4 @@
 import logging
-from dataclasses import dataclass
 from typing import Any
 
 import httpx
@@ -16,11 +15,12 @@ from redpen.render import (
     inline_comments,
     is_proven,
     keep,
+    risk_level,
     summary_body,
     working_body,
 )
 from redpen.repo_config import RepoConfig
-from redpen.schema import Review
+from redpen.schema import Finding, Review
 from redpen.tools import make_tools
 from redpen.workspace import TooLarge, Workspace
 
@@ -29,11 +29,25 @@ log = logging.getLogger(__name__)
 MAX_PATCH_CHARS = 60_000  # shortcut: very large PRs are reviewed only up to this size; chunk later
 
 
-@dataclass
-class Outcome:
-    findings: int = 0
-    must_fix: int = 0
-    proven: int = 0
+def record(review: Review, findings: list[Finding], proofs: dict, note: int) -> dict:
+    """What the dashboard keeps about a finished review."""
+    found = [
+        f.model_dump(include={"path", "line", "severity", "title", "problem", "fix"})
+        | {"proven": is_proven(f, proofs)}
+        for f in findings
+    ]
+    return {
+        "status": "done",
+        "summary": review.summary,
+        "risk": risk_level(review),
+        "risks": [r.model_dump() for r in review.risks],
+        "comment": note,
+        "findings": len(found),
+        "must_fix": sum(f["severity"] == "must_fix" for f in found),
+        "should_fix": sum(f["severity"] == "should_fix" for f in found),
+        "proven": sum(f["proven"] for f in found),
+        "found": found,
+    }
 
 
 def diff_text(files: list[FileDiff]) -> str:
@@ -97,24 +111,28 @@ async def run_review(
     return out["parsed"]
 
 
+async def files_to_review(gh, payload: dict[str, Any], cfg: RepoConfig) -> list[FileDiff]:
+    repo = payload["repository"]["full_name"]
+    pr_files = parse_diff(await gh.pr_diff(repo, payload["pull_request"]["number"]))
+    files = await new_changes(gh, repo, payload, pr_files)
+    return [f for f in files if not f.deleted and not cfg.ignores(f.path)]
+
+
 async def review_pull_request(
     gh,
     model: BaseChatModel,
     payload: dict[str, Any],
+    files: list[FileDiff],
     cfg: RepoConfig,
     card_base: str,
     sandbox=None,
     callbacks=(),
     prefix: str = "@redpen",
-) -> Outcome:
-    """Callbacks see every model call, so spend is counted even if this fails midway."""
+) -> dict:
+    """Review and post. Returns what the dashboard keeps. Callbacks see every model call, so
+    spend is counted even if this fails midway."""
     repo = payload["repository"]["full_name"]
     pr = payload["pull_request"]
-    pr_files = parse_diff(await gh.pr_diff(repo, pr["number"]))
-    files = await new_changes(gh, repo, payload, pr_files)
-    files = [f for f in files if not f.deleted and not cfg.ignores(f.path)]
-    if not files:
-        return Outcome()
     author, sha = pr["user"]["login"], pr["head"]["sha"]
     note = await gh.comment(repo, pr["number"], working_body(card_base, author, sha, files))
     try:
@@ -128,19 +146,19 @@ async def review_pull_request(
 
 async def _review(
     gh, model, repo, pr, files, note, cfg, card_base, sandbox, callbacks, prefix
-) -> Outcome:
+) -> dict:
     """Review the files, post inline comments, then turn comment `note` into the summary."""
     proofs: dict = {}
     try:
         tarball = await gh.tarball(repo, pr["head"]["sha"])
         with Workspace(tarball) as ws:
             prompt = prompt_for(pr, files, cfg.instructions, await repo_context(ws, files))
-            tools = make_tools(ws, sandbox, tarball, proofs)
+            tools = make_tools(ws, sandbox if cfg.proofs else None, tarball, proofs)
             review = await agent_review(model, tools, prompt, callbacks)
     except (TooLarge, httpx.HTTPError, GraphRecursionError) as e:
         log.warning("agent review unavailable for %s (%r), using the diff only", repo, e)
         review = await run_review(model, pr, files, cfg.instructions, callbacks)
-    findings = keep(review, proofs)
+    findings = keep(review, proofs, cfg.post)
     comments, outside = inline_comments(findings, files, proofs)
     body = summary_body(review, findings, outside, pr["user"]["login"], card_base, proofs, prefix)
     if comments:
@@ -149,8 +167,4 @@ async def _review(
         intro = f"{n} comment{'s' * (n != 1)} on this change. [Read the summary]({link})."
         await gh.review(repo, pr["number"], pr["head"]["sha"], intro, comments)
     await gh.edit_comment(repo, note, body)
-    return Outcome(
-        findings=len(findings),
-        must_fix=sum(f.severity == "must_fix" for f in findings),
-        proven=sum(is_proven(f, proofs) for f in findings),
-    )
+    return record(review, findings, proofs, note)

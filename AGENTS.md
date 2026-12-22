@@ -20,7 +20,7 @@ First-time setup: follow [docs/DEPLOY.md](docs/DEPLOY.md) top to bottom.
 
 | Path | What it does |
 |---|---|
-| `src/redpen/main.py` | HTTP routes: `/webhook`, `/healthz`, `/card.svg`, `/working.svg`, `/dashboard` |
+| `src/redpen/main.py` | HTTP routes: `/webhook`, `/healthz`, `/card.svg`, `/working.svg` |
 | `src/redpen/bot.py` | Routes GitHub events to the right work |
 | `src/redpen/review.py` | One review: diff → model → summary and inline comments |
 | `src/redpen/render.py` | Turns a review into GitHub markdown and comments |
@@ -34,9 +34,11 @@ First-time setup: follow [docs/DEPLOY.md](docs/DEPLOY.md) top to bottom.
 | `src/redpen/sandbox/` | Proof tests: runner, the sandbox service, and its client |
 | `src/redpen/chat.py` | Answers in PR threads; returns a rule to remember on valid pushback |
 | `src/redpen/meter.py` | Counts tokens of every model call, so spend is charged even on failure |
-| `src/redpen/repo_config.py` | `.redpen.yml` parsing |
+| `src/redpen/repo_config.py` | Review settings: the dashboard's, with `.redpen.yml` on top |
 | `src/redpen/store.py` | Firestore (prod) or memory (tests): allowlist, pauses, spend, history |
-| `src/redpen/dashboard.py` | `/dashboard` page; its buttons run the same code as `redpen-admin` |
+| `src/redpen/web/routes.py` | Dashboard: sign-in, pages, and one `@action` per button |
+| `src/redpen/web/views.py` | Turns stored reviews into the numbers and charts the pages show |
+| `src/redpen/web/templates/`, `static/` | Jinja pages, one stylesheet, one script. No build step |
 | `src/redpen/admin.py` | `redpen-admin` command |
 | `tests/fakes.py` | Fake GitHub, fake model, payload builders |
 | `tests/scripted_model.py` | Chat model that replays scripted tool calls, for agent tests |
@@ -49,6 +51,8 @@ First-time setup: follow [docs/DEPLOY.md](docs/DEPLOY.md) top to bottom.
 - Every path from the model or a PR goes through `Workspace.resolve`.
 - Model calls happen only for owners, members and collaborators (`TRUSTED` in `bot.py`),
   and every model call gets the `Meter` callback so the spending cap sees it.
+- Dashboard pages need `SignedIn`, and every POST needs `same_origin`. Templates escape
+  everything: PR titles and model text are untrusted, so never use `|safe`.
 
 ## Rules
 

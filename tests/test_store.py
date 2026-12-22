@@ -18,3 +18,11 @@ async def test_pr_pause_toggles():
     assert await s.pr_paused("o/r", 1) and not await s.pr_paused("o/r", 2)
     await s.set_pr_paused("o/r", 1, False)
     assert not await s.pr_paused("o/r", 1)
+
+
+async def test_recent_reviews_are_newest_first_and_within_the_limit():
+    s = MemoryStore()
+    for at in (10, 30, 20):
+        await s.start_review({"repo": "o/r", "number": at, "at": at})
+    assert [r["number"] for r in await s.recent_reviews()] == [30, 20, 10]
+    assert [r["number"] for r in await s.recent_reviews(1, since=15)] == [30]

@@ -204,19 +204,18 @@ uv run redpen-admin cap default 1.00         # USD per owner per month (about â‚
 uv run redpen-admin status
 ```
 
-You can also do all of this with the buttons on `/dashboard`.
+You can also do all of this, and switch the model, on `/dashboard`.
 
 Other commands: `allow <friend>`, `disallow <owner>`, `cap <owner> <usd>`,
 `pause` (stops every review at once), `resume`.
 
 ## 10. Check it works
 
-Dashboard: open `${URL}/dashboard`, any username, password from
+Dashboard: open `${URL}/dashboard` and sign in with the password from
 `gcloud secrets versions access latest --secret redpen-dashboard-token`.
 
-
 ```bash
-curl -s -o /dev/null -w '%{http_code}\n' "$URL/dashboard"   # 401 (asks for a password)
+curl -s -o /dev/null -w '%{http_code}\n' "$URL/dashboard"   # 303 (to the sign-in page)
 curl -s -o /dev/null -w '%{http_code}\n' -X POST "$URL/webhook" -d '{}'   # 401 (unsigned)
 ```
 
@@ -231,6 +230,9 @@ gcloud run services logs read "$SERVICE" --region "$REGION" --limit 50
 ```
 
 ## 11. Day-to-day
+
+To switch between Muse Ember and Gemini, use Settings on the dashboard: it knows their prices.
+A model picked there wins over the command below, which is for any other model.
 
 ```bash
 # Switch model (always change the prices with it, or the spending cap will be wrong)

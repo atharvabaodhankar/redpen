@@ -1,80 +1,228 @@
+import re
 import time
+from datetime import UTC, datetime
 
 import pytest
 from fastapi.testclient import TestClient
 
+from redpen.llm import MODELS
 from redpen.main import create_app
+from redpen.schema import Review
 from redpen.store import MemoryStore
-from tests.fakes import FakeBot
+from redpen.web.routes import new_session, pages, valid_session
+from redpen.web.views import code, overview, tidy
+from tests.fakes import FakeBot, FakeGitHub, FakeModel
+from tests.test_review_flow import DIFF
+
+PASSWORD = "t0ken"
+HERE = {"origin": "https://testserver"}
 
 
-async def seeded_store():
-    store = MemoryStore(allowlist=["o", "<b>"], default_cap_usd=1.0)
-    await store.add_spend("o", 0.95)
-    await store.record_review(
-        {"repo": "o/r", "number": 4, "author": "alice", "findings": 3, "must_fix": 2, "usd": 0.01}
+def client_for(store=None, signed_in=True, **bot_args):
+    bot = FakeBot(store=store, dashboard_token=PASSWORD, **bot_args)
+    client = TestClient(create_app(bot), base_url="https://testserver")
+    if signed_in:
+        client.cookies.set("session", new_session(PASSWORD))
+    return client
+
+
+def click(client, **form):
+    return client.post("/dashboard/do", data=form, headers=HERE)
+
+
+async def store_with_reviews() -> MemoryStore:
+    store = MemoryStore(allowlist=["o"])
+    done = await store.start_review(
+        {"repo": "o/r", "number": 4, "title": "<script>x</script>", "author": "a", "sha": "abc"}
     )
+    found = {
+        "path": "a.py",
+        "line": 3,
+        "severity": "must_fix",
+        "title": "Breaks on `None`",
+        "problem": "<b>bad</b>",
+        "fix": "Check it",
+        "proven": True,
+    }
+    await store.finish_review(
+        done,
+        {"status": "done", "findings": 1, "must_fix": 1, "should_fix": 0, "proven": 1}
+        | {"usd": 0.01, "seconds": 70, "found": [found], "summary": "Adds a thing."},
+    )
+    # Saved by an older version: no title, status or details.
     store.reviews.append(
-        {"at": time.time() - 90 * 86400, "repo": "o/r", "number": 1, "must_fix": 7}
-    )  # an old one, not this month
+        {"id": "2", "at": time.time() - 60, "repo": "o/r", "number": 1, "findings": 2}
+        | {"must_fix": 0, "author": "a", "usd": 0.02}
+    )
+    await store.start_review({"repo": "o/r", "number": 5, "title": "Now", "author": "a"})
+    await store.add_memory("o/r", "Use tabs & spaces")
+    await store.set_pr_paused("o/r", 9, True)
     return store
 
 
-async def test_dashboard_needs_token_and_renders():
-    bot = FakeBot(store=await seeded_store(), dashboard_token="t0ken")
-    with TestClient(create_app(bot)) as client:
-        assert client.get("/dashboard").status_code == 401
-        assert client.get("/dashboard", auth=("admin", "nope")).status_code == 401
-        html = client.get("/dashboard", auth=("admin", "t0ken")).text
-    assert "<h1>2 bugs" in html  # the headline counts this month only
-    assert "At limit" in html and "o/r#4" in html
-    assert "&lt;b&gt;" in html  # owner names are escaped
+PAGES = ["", "/reviews", "/reviews/1", "/reviews/2", "/reviews/3", "/repos", "/repos/o/r"]
+PAGES += ["/rules", "/settings", "/jump", "?days=90"]
 
 
-async def test_dashboard_off_without_token():
+@pytest.mark.parametrize("filled", [True, False])
+@pytest.mark.parametrize("page", PAGES)
+async def test_every_page_renders(page, filled):
+    store = await store_with_reviews() if filled else MemoryStore()
+    with client_for(store) as client:
+        answer = client.get(f"/dashboard{page}")
+    if not filled and page.startswith("/reviews/"):
+        assert answer.status_code == 404
+        return
+    assert answer.status_code == 200
+    assert "<script>x" not in answer.text and "<b>bad" not in answer.text
+    assert "default-src 'none'" in answer.headers["content-security-policy"]
+
+
+async def test_signing_in():
+    with client_for(signed_in=False) as client:
+        assert client.get("/dashboard", follow_redirects=False).headers["location"] == "/login"
+        assert click(client, do="pause").url.path == "/login"
+        wrong = client.post("/login", data={"password": "nope"}, headers=HERE)
+        assert wrong.status_code == 401 and "session" not in client.cookies
+        client.post("/login", data={"password": PASSWORD}, headers=HERE)
+        assert client.get("/dashboard").url.path == "/dashboard"
+        client.post("/logout", headers=HERE)
+        assert client.get("/dashboard").url.path == "/login"
+
+
+def test_session_is_signed_and_expires(monkeypatch):
+    cookie = new_session(PASSWORD)
+    assert valid_session(cookie, PASSWORD)
+    assert not valid_session(cookie, "new password")
+    assert not valid_session("9999999999." + cookie.split(".")[1], PASSWORD)
+    assert not valid_session("", PASSWORD) and not valid_session("é.é", PASSWORD)
+    monkeypatch.setattr(time, "time", lambda: 9_999_999_999)
+    assert not valid_session(cookie, PASSWORD)
+
+
+async def test_dashboard_is_off_without_a_password():
     with TestClient(create_app(FakeBot())) as client:
-        assert client.get("/dashboard", auth=("a", "b")).status_code == 404
+        assert client.get("/dashboard").status_code == client.get("/login").status_code == 404
 
 
-AUTH = ("admin", "t0ken")
-SAME_SITE = {"origin": "http://testserver"}
-
-
-async def test_dashboard_buttons_change_settings():
+@pytest.mark.parametrize("headers", [{}, {"origin": "https://evil.example"}, {"origin": "null"}])
+async def test_changes_must_come_from_our_own_page(headers):
     store = MemoryStore(allowlist=["o"])
-    with TestClient(create_app(FakeBot(store=store, dashboard_token="t0ken"))) as client:
+    with client_for(store) as client:
+        for path, form in [("/dashboard/do", {"do": "pause"}), ("/login", {"password": PASSWORD})]:
+            assert client.post(path, data=form, headers=headers).status_code == 403
+    assert store.config["paused"] is False
 
-        def click(**form):
-            return client.post("/dashboard", data=form, auth=AUTH, headers=SAME_SITE)
 
-        assert "Resume reviews" in click(do="pause").text
-        assert store.config["paused"] is True
-        click(do="resume")
-        click(do="allow", owner="friend")
-        click(do="cap", owner="friend", usd="2.5")
-        click(do="cap", owner="default", usd="0.5")
-        click(do="disallow", owner="o")
-    assert store.config == {"allowlist": ["friend"], "paused": False, "default_cap_usd": 0.5}
+async def test_buttons_change_settings():
+    store = MemoryStore(allowlist=["o"])
+    model = list(MODELS)[1]
+    review = {"when": "open", "post": "must_fix", "proofs": "on", "ignore": " docs/* \n\n*.svg"}
+    with client_for(store) as client:
+        assert "redpen is paused" in click(client, do="pause").text
+        click(client, do="resume")
+        click(client, do="allow", owner="friend")
+        click(client, do="disallow", owner="o")
+        click(client, do="cap", owner="friend", usd="2.5")
+        click(client, do="default_cap", usd="0.5")
+        click(client, do="model", model=model, effort="high")
+        click(client, do="defaults", instructions="Be kind", **review)
+        click(client, do="repo_switch", repo="o/r")
+        click(client, do="repo_settings", repo="o/r", use="own", **review)
+        click(client, do="repo_settings", repo="o/s", use="default", **review)
+        click(client, do="remember", repo="o/r", note="Use  tabs")
+        click(client, do="remember", repo="o/r", note="Old rule")
+        click(client, do="forget", repo="o/r", note="Old rule")
+        click(client, do="pr_pause", pr="o/r#7")
+    saved = {"when": "open", "post": "must_fix", "skip_drafts": False, "proofs": True}
+    saved |= {"ignore": ["docs/*", "*.svg"], "instructions": ""}
+    assert store.config == {
+        "allowlist": ["friend"],
+        "paused": False,
+        "default_cap_usd": 0.5,
+        "model": model,
+        "effort": "high",
+        "review": saved | {"instructions": "Be kind"},
+    }
     assert store.caps == {"friend": 2.5}
+    assert store.repos == {"o/r": {"enabled": False, "review": saved}, "o/s": {"review": None}}
+    assert store.memory == {"o/r": ["Use tabs"]}
+    assert await store.paused_prs() == [("o/r", 7)]
 
 
 @pytest.mark.parametrize(
-    ("auth", "headers", "form", "status"),
+    "form",
     [
-        (("admin", "nope"), SAME_SITE, {"do": "pause"}, 401),
-        (AUTH, {"origin": "https://evil.example"}, {"do": "pause"}, 403),
-        (AUTH, {}, {"do": "pause"}, 403),
-        (AUTH, SAME_SITE, {"do": "drop"}, 422),
-        (AUTH, SAME_SITE, {"do": "allow", "owner": "a/b"}, 422),
-        (AUTH, SAME_SITE, {"do": "cap", "owner": "o", "usd": "nan"}, 422),
-        (AUTH, SAME_SITE, {"do": "cap", "owner": "o", "usd": "101"}, 422),
+        {"do": "allow", "owner": "a/b"},
+        {"do": "cap", "owner": "o", "usd": "nan"},
+        {"do": "cap", "owner": "o", "usd": "101"},
+        {"do": "default_cap", "usd": "-1"},
+        {"do": "model", "model": "openai:other", "effort": "low"},
+        {"do": "defaults", "when": "never", "post": "must_fix"},
+        {"do": "repo_switch", "repo": "o/../x"},
+        {"do": "remember", "repo": "o/r", "note": "  "},
+        {"do": "pr_pause", "pr": "https://evil.example/o/r/pull/1"},
     ],
 )
-async def test_dashboard_refuses_bad_changes(auth, headers, form, status):
+async def test_bad_values_change_nothing_and_say_why(form):
     store = MemoryStore(allowlist=["o"])
     before = dict(store.config)
-    with TestClient(create_app(FakeBot(store=store, dashboard_token="t0ken"))) as client:
-        assert (
-            client.post("/dashboard", data=form, auth=auth, headers=headers).status_code == status
-        )
-    assert store.config == before and store.caps == {}
+    with client_for(store) as client:
+        assert 'class="toast error"' in click(client, **form).text
+        assert click(client, do="drop").status_code == 422
+    assert store.config == before
+    assert not (store.caps or store.repos or store.memory or store.paused)
+
+
+@pytest.mark.parametrize("allowed", [True, False])
+async def test_reviews_a_pull_request_on_demand(allowed):
+    gh = FakeGitHub(diff=DIFF)
+    review = Review(summary="Adds x.", walkthrough=[], risks=[], findings=[])
+    store = MemoryStore(allowlist=["o"] if allowed else [])
+    await store.set_pr_paused("o/r", 3, True)
+    with client_for(store, gh=gh, model=FakeModel(review)) as client:
+        text = click(client, do="review", pr="https://github.com/o/r/pull/3/files").text
+    if allowed:
+        assert "Reviewing o/r#3" in text and "Nothing to fix" in gh.summaries[0]
+        assert store.reviews[0]["status"] == "done" and not await store.pr_paused("o/r", 3)
+    else:
+        assert "be reviewed" in text and not gh.comments and not store.reviews
+
+
+def test_code_filter_escapes_first():
+    assert code("`<i>` & `b`") == "<code>&lt;i&gt;</code> &amp; <code>b</code>"
+
+
+def test_overview_compares_with_the_period_before():
+    now = datetime(2026, 12, 22, 12, tzinfo=UTC).timestamp()
+    day = 86400
+
+    def saved(days_ago, must, **more):
+        r = {"id": "x", "repo": "o/r", "number": 1, "at": now - days_ago * day, "usd": 0.5}
+        return tidy(r | {"must_fix": must, "findings": must + 1, "seconds": 60} | more, now)
+
+    reviews = [saved(0, 2, proven=1), saved(6, 1), saved(7, 4), saved(20, 9)]
+    o = overview(reviews, 7, now, UTC)
+    assert (o["now"]["reviews"], o["now"]["must"], o["now"]["usd"]) == (2, 3, 1.0)
+    assert (o["before"]["reviews"], o["before"]["must"]) == (1, 4)
+    assert [c["total"] for c in o["columns"]] == [2, 0, 0, 0, 0, 0, 3]
+    assert o["columns"][0]["name"] == "16 Dec" and o["repos"] == [("o/r", 5)]
+    assert sum(c["reviews"] for c in overview(reviews, 90, now, UTC)["columns"]) == 4
+
+
+def test_a_review_that_lost_its_server_is_shown_as_failed():
+    now = time.time()
+    r = {"id": "1", "repo": "o/r", "number": 1, "status": "running", "at": now - 3600}
+    assert tidy(r, now)["status"] == "failed"
+    assert tidy(r | {"at": now - 60}, now)["status"] == "running"
+
+
+def test_every_icon_exists():
+    source = "".join(
+        pages.loader.get_source(pages, name)[0]
+        for name in pages.list_templates()
+        if name.endswith((".html", ".svg"))
+    )
+    drawn = set(re.findall(r'<g id="i-([\w-]+)"', source))
+    used = set(re.findall(r'icon\("([\w-]+)"\)', source)) | {"overview", "reviews", "repos"}
+    assert used | {"rules", "settings"} <= drawn

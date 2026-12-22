@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon, review_row %}
+{% block title %}Reviews{% endblock %}
+{% block main %}
+<header class="top">
+  <div><h1>Reviews</h1><p>{% if reviews|length == 200 %}The latest 200 pull request reviews.{% else %}Every pull request redpen has read.{% endif %}</p></div>
+  <div class="ends"><button class="btn main" type="button" data-open="jump">{{ icon("plus") }}Review a PR</button></div>
+</header>
+{% if reviews %}
+<div class="filters" data-filters="#list">
+  <label class="searchbox">{{ icon("search") }}<span class="sr">Search reviews</span><input type="search" data-by="text" placeholder="Title, author or number"></label>
+  <label><span class="sr">Repository</span><select data-by="repo"><option value="">All repositories</option>{% for repo in repos %}<option{% if repo == chosen %} selected{% endif %}>{{ repo }}</option>{% endfor %}</select></label>
+  <label><span class="sr">Result</span><select data-by="state"><option value="">Any result</option><option value="must">Must fix</option><option value="some">Smaller improvements</option><option value="clean">Nothing to fix</option><option value="running">Reviewing now</option><option value="failed">Could not finish</option></select></label>
+  <p class="tally" role="status"><b data-tally>{{ reviews|length }}</b> shown</p>
+</div>
+<div class="rowhead" aria-hidden="true"><span>Pull request</span><span>Result</span><span>Time</span><span>Cost</span><span>When</span></div>
+<ul class="rows" id="list">{% for r in reviews %}{{ review_row(r) }}{% endfor %}</ul>
+<p class="empty" data-none hidden>No review matches. Try another word or clear the filters.</p>
+{% else %}
+<div class="blank big"><p><b>No reviews yet</b>Open a pull request in a connected repository, or paste a link and redpen starts right away.</p><button class="btn" type="button" data-open="jump">{{ icon("plus") }}Review a PR</button></div>
+{% endif %}
+{% endblock %}

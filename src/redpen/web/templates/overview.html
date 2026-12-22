@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon, mark, act, review_row %}
+{% block title %}Overview{% endblock %}
+{% macro was(value) %}<small>{% if o.before %}Previously {{ value }}{% else %}&nbsp;{% endif %}</small>{% endmacro %}
+{% block main %}
+<header class="top">
+  <div>
+    {% if o.now.findings %}
+    <h1><em>{{ o.now.findings }} finding{{ "s" if o.now.findings != 1 }}<svg viewBox="0 0 300 16" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M3 9C60 3 110 13 170 7S262 5 297 8"/></svg></em> in {{ o.now.reviews }} review{{ "s" if o.now.reviews != 1 }}</h1>
+    <p>{% if o.now.must %}{{ o.now.must }} had to be fixed before merging.{% else %}None had to be fixed before merging.{% endif %}{% if o.now.proven %} {{ o.now.proven }} proven with a failing test.{% endif %}</p>
+    {% elif o.now.reviews %}
+    <h1>{{ o.now.reviews }} review{{ "s" if o.now.reviews != 1 }}, nothing to fix</h1>
+    <p>redpen read every changed line and found no real problems.</p>
+    {% else %}
+    <h1>No reviews in the last {{ ranges[days] }}</h1>
+    <p>Open a pull request in one of your repositories, or start a review here.</p>
+    {% endif %}
+  </div>
+  <div class="ends">
+    <nav class="tabs" aria-label="Period">{% for n, name in ranges.items() %}<a href="/dashboard?days={{ n }}"{% if n == days %} aria-current="true"{% endif %}>{{ name }}</a>{% endfor %}</nav>
+    <button class="btn main" type="button" data-open="jump">{{ icon("plus") }}Review a PR</button>
+  </div>
+</header>
+
+{% for r in running %}
+<a class="live-strip" href="/dashboard/reviews/{{ r.id }}">
+  <span class="writing"><img src="/assets/logo.svg?v={{ assets }}" alt="" width="22" height="22"></span>
+  <span><b>Reading {{ r.title }}</b><small>{{ r.repo }}#{{ r.number }}, started {{ r.ago }}</small></span>{{ icon("next") }}
+</a>
+{% endfor %}
+
+{% set low = accounts|selectattr("share", "ge", 0.8)|list %}
+{% if failed or paused or blocked or low or repos is none or not accounts %}
+<section class="needs" aria-labelledby="needs">
+  <h2 id="needs">Needs your attention</h2>
+  <ul>
+    {% if repos is none %}<li><p><b>GitHub is not answering.</b> The repository list may be out of date. Reload in a minute.</p></li>{% endif %}
+    {% for owner in blocked %}<li><p><b>{{ owner }} installed redpen</b> but is not allowed to use it yet.</p>{{ act("allow", "Allow", {"owner": owner}, "small") }}</li>{% endfor %}
+    {% if not accounts and not blocked %}<li><p><b>Nobody is allowed yet.</b> Add your GitHub account to start reviews.</p><a class="btn small" href="/dashboard/settings#accounts">Add an account</a></li>{% endif %}
+    {% for a in low %}<li><p><b>{{ a.owner }} {{ "has used up its budget" if a.share >= 1 else "is close to its budget" }}.</b> {{ a.spent|money }} of {{ a.cap|money }} spent this month.</p><a class="btn small" href="/dashboard/settings#accounts">Change the budget</a></li>{% endfor %}
+    {% for r in failed %}<li><p><b>A review could not finish.</b> <a href="/dashboard/reviews/{{ r.id }}">{{ r.repo.split("/")[1] }}#{{ r.number }}: {{ r.title }}</a></p>{{ act("review", "Try again", {"pr": r.repo ~ "#" ~ r.number}, "small", "again") }}</li>{% endfor %}
+    {% for repo, number in paused %}<li><p><b>Reviews are paused</b> on <a href="https://github.com/{{ repo }}/pull/{{ number }}">{{ repo.split("/")[1] }}#{{ number }}</a></p>{{ act("pr_resume", "Resume", {"pr": repo ~ "#" ~ number}, "small", "play") }}</li>{% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+<dl class="figures">
+  <div><dt>Reviews</dt><dd>{{ o.now.reviews }}</dd>{{ was(o.before.reviews if o.before) }}</div>
+  <div><dt>Must fix</dt><dd>{{ o.now.must }}</dd>{{ was(o.before.must if o.before) }}</div>
+  <div><dt>Proven</dt><dd>{{ o.now.proven }}</dd>{{ was(o.before.proven if o.before) }}</div>
+  <div><dt>Average time</dt><dd>{{ o.now.seconds|took or "–" }}</dd>{{ was((o.before.seconds|took or "none") if o.before) }}</div>
+  <div><dt>Spent</dt><dd>{{ o.now.usd|money }}</dd>{{ was(o.before.usd|money if o.before) }}</div>
+</dl>
+
+<div class="split">
+  <section class="chart" aria-labelledby="chart">
+    <div class="head"><h2 id="chart">Findings {{ "each week" if days == 90 else "each day" }}</h2>
+      <p class="legend">{% for kind, name in severity.items() %}<span><i class="{{ kind }}"></i>{{ name }}</span>{% endfor %}</p></div>
+    <div class="plot" style="--n:{{ o.columns|length }}">
+      <div class="lines" aria-hidden="true"><span>{{ o.top }}</span><span>{{ o.top // 2 }}</span><span>0</span></div>
+      <ol>
+        {% for c in o.columns %}
+        <li tabindex="0">
+          <span class="bar">{% for kind in severity|list|reverse if c.counts[kind] %}<i class="{{ kind }}" style="height:{{ (100 * c.counts[kind] / o.top)|round(2) }}%"></i>{% endfor %}</span>
+          <span class="day{% if (loop.length - loop.index) % o.every %} skip-label{% endif %}" aria-hidden="true">{{ c.short }}</span>
+          <span class="tip{% if loop.index0 < loop.length / 4 %} left{% elif loop.index0 >= loop.length * 3 / 4 %} right{% endif %}"><b>{{ c.name }}</b>{% for kind, name in severity.items() if c.counts[kind] %}<span><i class="{{ kind }}"></i>{{ name }}<u>{{ c.counts[kind] }}</u></span>{% else %}<span>{{ "Nothing to fix" if c.reviews else "No reviews" }}</span>{% endfor %}{% if c.reviews %}<small>{{ c.reviews }} review{{ "s" if c.reviews != 1 }}</small>{% endif %}</span>
+        </li>
+        {% endfor %}
+      </ol>
+      {% if not o.now.findings %}<p class="empty">Findings show up here after the next review.</p>{% endif %}
+    </div>
+  </section>
+  <section aria-labelledby="where">
+    <div class="head"><h2 id="where">Findings by repository</h2></div>
+    {% if o.repos %}
+    <ol class="bars">
+      {% for repo, n in o.repos %}
+      <li><a href="/dashboard/repos/{{ repo }}"><span>{{ repo.split("/")[1] }}</span><u>{{ n }}</u><i style="width:{{ (100 * n / o.repos[0][1])|round(1) }}%"></i></a></li>
+      {% endfor %}
+    </ol>
+    {% else %}<p class="empty">No findings in this period.</p>{% endif %}
+    {% if repos %}<p class="more"><a href="/dashboard/repos">{{ repos|length }} connected repositor{{ "ies" if repos|length != 1 else "y" }}{{ icon("next") }}</a></p>{% endif %}
+  </section>
+</div>
+
+<div class="split">
+  <section aria-labelledby="latest">
+    <div class="head"><h2 id="latest">Latest reviews</h2>{% if recent %}<a href="/dashboard/reviews">See all{{ icon("next") }}</a>{% endif %}</div>
+    {% if recent %}<ul class="rows compact">{% for r in recent %}{{ review_row(r) }}{% endfor %}</ul>
+    {% else %}<div class="blank"><p><b>Nothing reviewed yet</b>Open a pull request, or paste a link to one and redpen starts right away.</p><button class="btn" type="button" data-open="jump">{{ icon("plus") }}Review a PR</button></div>{% endif %}
+  </section>
+  <section aria-labelledby="budget">
+    <div class="head"><h2 id="budget">Budget this month</h2><a href="/dashboard/settings#accounts">Change{{ icon("next") }}</a></div>
+    {% for a in accounts %}
+    <div class="budget"><p><b>{{ a.owner }}</b><span>{{ a.spent|money }} of {{ a.cap|money }}</span></p>
+      <span class="meter{% if a.share >= 0.8 %} high{% endif %}" role="meter" aria-label="{{ a.owner }} budget" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ (a.share * 100)|round|int }}"><i style="width:{{ (a.share * 100)|round(1) }}%"></i></span></div>
+    {% else %}<p class="empty">No accounts yet.</p>{% endfor %}
+    {% if o.files %}
+    <div class="head later"><h2>Files with the most findings</h2></div>
+    <ol class="files">
+      {% for (repo, path), n in o.files %}<li><a href="https://github.com/{{ repo }}/blob/HEAD/{{ path }}" title="{{ path }}"><b>{{ path.split("/")[-1] }}</b><small>{{ repo.split("/")[1] }}{% if "/" in path %}/{{ path.rsplit("/", 1)[0] }}{% endif %}</small></a><u>{{ n }}</u></li>{% endfor %}
+    </ol>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

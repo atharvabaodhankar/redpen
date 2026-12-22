@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon, mark, act, face %}
+{% block title %}{{ r.title }}{% endblock %}
+{% block main %}
+{% set pr = r.repo ~ "#" ~ r.number %}
+<a class="back" href="/dashboard/reviews">{{ icon("back") }}Reviews</a>
+<header class="top">
+  <div><h1>{{ r.title }}</h1>
+    <p class="by">{{ face(r.author) }}<span>{{ r.author }}</span><a href="/dashboard/repos/{{ r.repo }}">{{ r.repo }}</a><span>#{{ r.number }}</span>{% if r.sha %}<code>{{ r.sha[:7] }}</code>{% endif %}<span>{{ r.ago }}</span></p></div>
+  <div class="ends">
+    {% if paused %}{{ act("pr_resume", "Resume on this PR", {"pr": pr}, "", "play") }}{% else %}{{ act("pr_pause", "Pause on this PR", {"pr": pr}, "", "pause") }}{% endif %}
+    {% if r.status != "running" %}{{ act("review", "Review again", {"pr": pr}, "", "again") }}{% endif %}
+    <a class="btn main" href="{{ r.url }}{% if r.comment %}#issuecomment-{{ r.comment }}{% endif %}">{{ icon("out") }}Open on GitHub</a>
+  </div>
+</header>
+<div class="split detail">
+  <section>
+    {% if r.status == "running" %}
+    <div class="reading"><span class="writing"><img src="/assets/logo.svg?v={{ assets }}" alt="" width="40" height="40"></span><p><b>Reading the change</b>This page updates by itself when the review is ready. Most take one to three minutes.</p></div>
+    {% elif r.status == "failed" %}
+    <div class="blank"><p><b>This review could not finish</b>Nothing is wrong with the pull request. Start it again, and if it keeps failing, look at the service logs in Google Cloud.</p>{{ act("review", "Try again", {"pr": pr}, "", "again") }}</div>
+    {% else %}
+    {% if r.summary %}<p class="lead">{{ r.summary|code }}</p>{% endif %}
+    {% if r.found %}
+    <h2>{{ r.total }} finding{{ "s" if r.total != 1 }}</h2>
+    <ol class="found">
+      {% for f in r.found %}
+      <li>
+        {{ mark(f.severity) }}
+        <div>
+          <p class="tags"><span class="{{ f.severity }}">{{ severity[f.severity] }}</span>{% if f.proven %}<span class="proven">Proven by a failing test</span>{% endif %}</p>
+          <h3>{{ f.title|code }}</h3>
+          <a class="where" href="https://github.com/{{ r.repo }}/blob/{{ r.sha }}/{{ f.path }}#L{{ f.line }}">{{ f.path }}:{{ f.line }}</a>
+          <p>{{ f.problem|code }}</p>
+          <p class="fix"><b>Fix</b>{{ f.fix|code }}</p>
+        </div>
+      </li>
+      {% endfor %}
+    </ol>
+    {% elif r.total %}
+    <div class="blank"><p><b>{{ r.total }} finding{{ "s" if r.total != 1 }} on GitHub</b>This review ran before the dashboard kept the details. They are all on the pull request.</p><a class="btn" href="{{ r.url }}">{{ icon("out") }}Open on GitHub</a></div>
+    {% else %}
+    <div class="blank clean">{{ icon("tick") }}<p><b>Nothing to fix</b>redpen read every changed line and found no real problems.</p></div>
+    {% endif %}
+    {% endif %}
+  </section>
+  <aside class="facts" aria-label="About this review">
+    <h2 class="verdict">{{ r.verdict }}</h2>
+    <dl>
+      {% for kind, name in severity.items() if r.status == "done" %}<div><dt>{{ mark(kind) }}{{ name }}</dt><dd>{{ r.counts[kind] }}</dd></div>{% endfor %}
+      {% if r.status == "done" %}<div><dt>Proven by a test</dt><dd>{{ r.proven }}</dd></div>{% endif %}
+      {% if r.risk %}<div><dt>Risk</dt><dd>{{ r.risk|capitalize }}</dd></div>{% endif %}
+      {% if r.took %}<div><dt>Time</dt><dd>{{ r.took }}</dd></div>{% endif %}
+      {% if r.cost %}<div><dt>Cost</dt><dd>{{ r.cost }}</dd></div>{% endif %}
+      {% if r.tokens %}<div><dt>Tokens</dt><dd>{{ "{:,}".format(r.tokens) }}</dd></div>{% endif %}
+      {% if model %}<div><dt>Model</dt><dd>{{ model }}</dd></div>{% endif %}
+    </dl>
+    {% if r.risks %}
+    <h2>What this could break</h2>
+    <ul class="risks">{% for k in r.risks %}<li><b>{{ k.area|code }}</b><span class="{{ k.level }}">{{ k.level|capitalize }} risk</span><p>{{ k.why|code }}</p></li>{% endfor %}</ul>
+    {% endif %}
+  </aside>
+</div>
+{% endblock %}

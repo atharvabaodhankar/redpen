@@ -50,4 +50,6 @@ jobs:
           url() { gcloud run services describe "$1" --region "$REGION" --format='value(status.url)'; }
           code() { curl -s -m 60 -o /dev/null -w '%{http_code}' -X POST "$1" -d '{}'; }
           test "$(code "$(url redpen)/webhook")" = 401
+          test "$(code "$(url redpen)/dashboard/do")" = 403
+          curl -sf -m 60 "$(url redpen)/login" | grep -q 'Sign in to redpen'
           test "$(code "$(url redpen-sandbox)/run")" = 403

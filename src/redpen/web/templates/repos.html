@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon, mark, switch %}
+{% block title %}Repositories{% endblock %}
+{% block main %}
+<header class="top">
+  <div><h1>Repositories</h1><p>Switch reviews on or off, or give a repository its own settings.</p></div>
+  {% if manage %}<div class="ends"><a class="btn main" href="{{ manage }}">{{ icon("plus") }}Connect a repository</a></div>{% endif %}
+</header>
+{% if offline %}<div class="banner"><p><b>GitHub is not answering.</b> Showing only repositories with reviews. Reload in a minute.</p></div>{% endif %}
+{% if rows %}
+{% if rows|length > 6 %}<div class="filters" data-filters="#list"><label class="searchbox">{{ icon("search") }}<span class="sr">Search repositories</span><input type="search" data-by="text" placeholder="Repository name"></label><p class="tally" role="status"><b data-tally>{{ rows|length }}</b> shown</p></div>{% endif %}
+<ul class="repos" id="list">
+  {% for r in rows %}
+  <li data-text="{{ (r.name ~ " " ~ r.about)|lower }}"{% if not r.on or not r.allowed %} class="off"{% endif %}>
+    <a href="/dashboard/repos/{{ r.name }}">
+      <span class="what"><b><i>{{ r.name.split("/")[0] }}/</i>{{ r.name.split("/")[1] }}{% if r.private %}{{ icon("lock") }}<span class="sr">private</span>{% endif %}</b>{% if r.about %}<small>{{ r.about }}</small>{% endif %}</span>
+      <span class="tags">{% if not r.allowed %}<span>Account not allowed</span>{% endif %}{% if r.own %}<span>Own settings</span>{% endif %}{% if r.rules %}<span>{{ r.rules }} rule{{ "s" if r.rules != 1 }}</span>{% endif %}</span>
+      <span class="stat">{% if r.reviews %}<b>{{ r.reviews }}</b> review{{ "s" if r.reviews != 1 }}{% else %}No reviews yet{% endif %}</span>
+      <span class="stat">{% if r.must %}{{ mark("must_fix") }}<b>{{ r.must }}</b> must fix{% endif %}</span>
+      <span class="when">{{ r.last }}</span>
+    </a>
+    <form method="post" action="/dashboard/do" data-auto><input type="hidden" name="do" value="repo_switch"><input type="hidden" name="repo" value="{{ r.name }}">{{ switch("on", r.on, "Review " ~ r.name) }}<noscript><button class="btn small">Save</button></noscript></form>
+  </li>
+  {% endfor %}
+</ul>
+<p class="empty" data-none hidden>No repository matches.</p>
+{% else %}
+<div class="blank big"><p><b>No repositories connected</b>Install the GitHub App on a repository and it appears here within two minutes.</p></div>
+{% endif %}
+{% endblock %}

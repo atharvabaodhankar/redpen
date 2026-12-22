@@ -82,8 +82,16 @@ class FakeBot(Bot):
     async def github(self, installation_id):
         return self.gh
 
-    def model(self):
+    def model(self, config):
         return self.fake_model
+
+    async def repos(self):
+        return [
+            {"full_name": "o/r", "private": True, "description": "", "manage_url": "https://gh/i/9"}
+        ]
+
+    async def installation_for(self, repo):
+        return 9
 
 
 def pr_payload(
@@ -100,7 +108,8 @@ def pr_payload(
             "title": "Add thing",
             "body": "",
             "head": {"sha": "abc123", "ref": "feature"},
-            "base": {"sha": "def456", "ref": "main"},
+            "base": {"sha": "def456", "ref": "main", "repo": {"full_name": repo}},
+            "state": "open",
             "user": {"login": sender},
             "author_association": association,
         },

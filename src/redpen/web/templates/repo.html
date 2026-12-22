@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon, act, switch, review_fields, review_row, rule_list %}
+{% block title %}{{ repo }}{% endblock %}
+{% block main %}
+<a class="back" href="/dashboard/repos">{{ icon("back") }}Repositories</a>
+<header class="top">
+  <div><h1>{{ repo.split("/")[1] }}</h1>
+    <p>{% if f.reviews %}{{ f.reviews }} review{{ "s" if f.reviews != 1 }}, {{ f.findings }} finding{{ "s" if f.findings != 1 }}, {{ f.proven }} proven, {{ f.usd|money }} spent.{% else %}No reviews yet.{% endif %}</p></div>
+  <div class="ends">
+    <form method="post" action="/dashboard/do" data-auto class="inline"><input type="hidden" name="do" value="repo_switch"><input type="hidden" name="repo" value="{{ repo }}"><span aria-hidden="true">{{ "Reviews on" if on else "Reviews off" }}</span>{{ switch("on", on, "Review this repository") }}<noscript><button class="btn small">Save</button></noscript></form>
+    <a class="btn" href="https://github.com/{{ repo }}">{{ icon("out") }}Open on GitHub</a>
+  </div>
+</header>
+
+<section class="group" aria-labelledby="how">
+  <div><h2 id="how">Review settings</h2><p>A <code>.redpen.yml</code> file in the repository is read on top of these.</p></div>
+  <form method="post" action="/dashboard/do" class="settings" data-dirty>
+    <input type="hidden" name="repo" value="{{ repo }}">
+    <div class="picks two">
+      <label class="pick"><input type="radio" name="use" value="default"{% if not own %} checked{% endif %}><b>Use the defaults</b><small>Follows whatever you set for every repository.</small></label>
+      <label class="pick"><input type="radio" name="use" value="own"{% if own %} checked{% endif %}><b>Its own settings</b><small>Changes to the defaults no longer reach it.</small></label>
+    </div>
+    <div class="own">{{ review_fields(s, ignore, when, post) }}</div>
+    <div class="save"><button class="btn main" name="do" value="repo_settings">Save settings</button></div>
+  </form>
+</section>
+
+<section class="group" aria-labelledby="rules">
+  <div><h2 id="rules">Rules</h2><p>Every review here follows these. You can also write <code>{{ prefix }} remember</code> and a rule in a pull request.</p></div>
+  <div>
+    <form method="post" action="/dashboard/do" class="add"><input type="hidden" name="repo" value="{{ repo }}"><label><span class="sr">New rule</span><input name="note" maxlength="300" required placeholder="Prices are in paise, not rupees"></label><button class="btn" name="do" value="remember">{{ icon("plus") }}Add rule</button></form>
+    {% if rules %}{{ rule_list(repo, rules) }}{% else %}<p class="empty">No rules yet.</p>{% endif %}
+  </div>
+</section>
+
+<section class="group wide" aria-labelledby="latest">
+  <div class="head"><h2 id="latest">Latest reviews</h2>{% if reviews %}<a href="/dashboard/reviews?repo={{ repo|urlencode }}">See all{{ icon("next") }}</a>{% endif %}</div>
+  {% if reviews %}<ul class="rows">{% for r in reviews %}{{ review_row(r, false) }}{% endfor %}</ul>{% else %}<p class="empty">Open a pull request here and the review shows up.</p>{% endif %}
+</section>
+{% endblock %}

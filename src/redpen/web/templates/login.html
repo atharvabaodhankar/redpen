@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="robots" content="noindex">
+<title>Sign in · redpen</title>
+<link rel="icon" href="/assets/logo.svg?v={{ assets }}">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400..800&amp;display=swap">
+<link rel="stylesheet" href="/assets/app.css?v={{ assets }}">
+<script src="/assets/app.js?v={{ assets }}" defer></script>
+</head>
+<body class="door">
+<section class="art" aria-hidden="true">
+  <svg viewBox="192 188 640 640">
+    <mask id="slit"><path fill="#fff" d="M0 0H1024V1024H0Z"/><path stroke="#000" stroke-width="20" d="M240 713L470 478"/><circle cx="470" cy="478" r="32" fill="#000"/></mask>
+    <g class="nib"><path mask="url(#slit)" d="M240 698L380 364Q480 335 561 263L681 380Q620 455 587 564L257 712Z"/><path class="collar" d="M580 212L733 359L720 373L567 226Z"/></g>
+    <path class="swoosh" pathLength="1" d="M237 736C237 800 300 812 360 812C480 812 560 775 675 775C720 775 760 782 788 793"/>
+  </svg>
+</section>
+<main>
+  <form method="post" action="/login">
+    <h1>Sign in to redpen</h1>
+    <label class="field"><b>Password</b>
+      <input type="password" name="password" autocomplete="current-password" required autofocus{% if wrong %} aria-invalid="true" aria-describedby="wrong"{% endif %}></label>
+    {% if wrong %}<p class="wrong" id="wrong">That password is not right. Check for a missing character and try again.</p>{% endif %}
+    <button class="btn main">Sign in</button>
+    <p class="hint">It is the secret named redpen-dashboard-token in your Google Cloud project.</p>
+  </form>
+</main>
+</body>
+</html>

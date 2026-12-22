@@ -1,5 +1,6 @@
 import time
 from dataclasses import dataclass
+from typing import Any
 
 import httpx
 import jwt
@@ -28,16 +29,25 @@ class InstallationTokens:
         self._http = http
         self._cache: dict[int, _CachedToken] = {}
 
+    def _headers(self) -> dict[str, str]:
+        return {
+            "Authorization": f"Bearer {app_jwt(self._app_id, self._key)}",
+            "Accept": "application/vnd.github+json",
+        }
+
+    async def as_app(self, path: str) -> Any:
+        """GET something GitHub shows only to the App itself, such as its installations."""
+        resp = await self._http.get(f"{self._api}{path}", headers=self._headers())
+        resp.raise_for_status()
+        return resp.json()
+
     async def get(self, installation_id: int) -> str:
         cached = self._cache.get(installation_id)
         if cached and cached.expires_at - time.time() > 300:
             return cached.token
         resp = await self._http.post(
             f"{self._api}/app/installations/{installation_id}/access_tokens",
-            headers={
-                "Authorization": f"Bearer {app_jwt(self._app_id, self._key)}",
-                "Accept": "application/vnd.github+json",
-            },
+            headers=self._headers(),
         )
         resp.raise_for_status()
         token = resp.json()["token"]

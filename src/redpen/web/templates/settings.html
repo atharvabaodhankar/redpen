@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon, act, review_fields %}
+{% block title %}Settings{% endblock %}
+{% block main %}
+<header class="top"><div><h1>Settings</h1><p>These apply everywhere, unless a repository has its own.</p></div>
+  <nav class="tabs" aria-label="Sections"><a href="#reviews">Reviews</a><a href="#model">Model</a><a href="#accounts">Budgets</a><a href="#install">Installation</a></nav></header>
+
+<section class="group" id="reviews" aria-labelledby="h1">
+  <div><h2 id="h1">Reviews</h2><p>How redpen behaves on every pull request.</p></div>
+  <form method="post" action="/dashboard/do" class="settings" data-dirty>
+    {{ review_fields(s, ignore, when, post) }}
+    <div class="save"><button class="btn main" name="do" value="defaults">Save settings</button></div>
+  </form>
+</section>
+
+<section class="group" id="model" aria-labelledby="h2">
+  <div><h2 id="h2">Model</h2><p>What reads the code. Prices are Google Cloud's, for a million tokens.</p></div>
+  <form method="post" action="/dashboard/do" class="settings" data-dirty>
+    <fieldset><legend>Model</legend>
+      <div class="picks two">
+        {% for key, m in models.items() %}
+        <label class="pick"><input type="radio" name="model" value="{{ key }}" required{% if m.has_effort %} data-effort{% endif %}{% if key == picked %} checked{% endif %}><b>{{ m.name }}</b><small>{{ m.note }}</small><small class="price">${{ "%.2f"|format(m.usd_in) }} in, ${{ "%.2f"|format(m.usd_out) }} out</small></label>
+        {% endfor %}
+      </div>
+      {% if picked not in models %}<p class="note">redpen now uses <code>{{ picked or "no model" }}</code>, set when it was deployed. Picking one here replaces it.</p>{% endif %}
+    </fieldset>
+    <fieldset class="effort"><legend>How hard it thinks</legend>
+      <div class="picks">{% for key, (name, text) in efforts.items() %}<label class="pick"><input type="radio" name="effort" value="{{ key }}"{% if key == effort %} checked{% endif %}><b>{{ name }}</b><small>{{ text }}</small></label>{% endfor %}</div>
+    </fieldset>
+    <div class="save"><button class="btn main" name="do" value="model">Save model</button></div>
+  </form>
+</section>
+
+<section class="group" id="accounts" aria-labelledby="h3">
+  <div><h2 id="h3">Accounts and budgets</h2><p>Only these GitHub accounts can use redpen. When one reaches its monthly budget, its reviews stop until the 1st.</p></div>
+  <div class="settings">
+    {% for a in accounts %}
+    <div class="account">
+      <div class="budget"><p><b>{{ a.owner }}</b><span>{{ a.spent|money }} of {{ a.cap|money }}</span></p><span class="meter{% if a.share >= 0.8 %} high{% endif %}" role="meter" aria-label="{{ a.owner }} budget" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ (a.share * 100)|round|int }}"><i style="width:{{ (a.share * 100)|round(1) }}%"></i></span></div>
+      <form method="post" action="/dashboard/do" class="usd"><input type="hidden" name="owner" value="{{ a.owner }}"><label><span class="sr">Monthly budget for {{ a.owner }} in dollars</span><i>$</i><input name="usd" type="number" min="0" max="100" step="0.01" required value="{{ "%.2f"|format(a.cap) }}"></label><button class="btn small" name="do" value="cap">Set</button></form>
+      {{ act("disallow", "Remove", {"owner": a.owner}, "small quiet", confirm="Remove " ~ a.owner ~ "? Its pull requests are no longer reviewed. You can add it back any time.") }}
+    </div>
+    {% endfor %}
+    <form method="post" action="/dashboard/do" class="add"><label><span class="sr">GitHub account</span><input name="owner" required maxlength="39" pattern="[A-Za-z0-9][A-Za-z0-9\-]*" autocomplete="off" spellcheck="false" placeholder="GitHub account or organisation"></label><button class="btn" name="do" value="allow">{{ icon("plus") }}Allow account</button></form>
+    <form method="post" action="/dashboard/do" class="usd line"><span>Budget for accounts without their own</span><label><span class="sr">Default monthly budget in dollars</span><i>$</i><input name="usd" type="number" min="0" max="100" step="0.01" required value="{{ "%.2f"|format(config.default_cap_usd) }}"></label><button class="btn small" name="do" value="default_cap">Set</button></form>
+  </div>
+</section>
+
+<section class="group" id="install" aria-labelledby="h4">
+  <div><h2 id="h4">Installation</h2><p>Set when redpen was deployed.</p></div>
+  <dl class="facts settings">
+    <div><dt>Version</dt><dd>{{ version }}</dd></div>
+    <div><dt>Address</dt><dd>{{ site or "Not set" }}</dd></div>
+    <div><dt>Bug-proof sandbox</dt><dd>{{ "Connected" if sandbox else "Off" }}</dd></div>
+    <div><dt>Commands in a pull request</dt><dd class="cmds">{% for c in ["review", "pause", "resume", "remember"] %}<code>{{ prefix }} {{ c }}</code>{% endfor %}</dd></div>
+    <div><dt>This browser</dt><dd><form method="post" action="/logout"><button class="btn small">{{ icon("leave") }}Sign out</button></form></dd></div>
+  </dl>
+</section>
+{% endblock %}

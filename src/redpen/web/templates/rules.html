@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon, rule_list %}
+{% block title %}Rules{% endblock %}
+{% block main %}
+<header class="top"><div><h1>Rules</h1><p>What redpen has learned about your code. It follows these in every review.</p></div></header>
+{% if repos %}
+<form method="post" action="/dashboard/do" class="teach">
+  <label class="field"><b>Teach redpen something</b>
+    <textarea name="note" rows="2" maxlength="300" required placeholder="Money is stored in paise. Don't suggest floats."></textarea></label>
+  <div class="ends"><label>in <span class="sr">repository</span><select name="repo" required>{% for repo in repos %}<option>{{ repo }}</option>{% endfor %}</select></label>
+    <button class="btn main" name="do" value="remember">Add rule</button></div>
+</form>
+{% endif %}
+{% for repo, notes in rules.items() %}
+<section class="ruleset" aria-labelledby="r{{ loop.index }}">
+  <div class="head"><h2 id="r{{ loop.index }}"><a href="/dashboard/repos/{{ repo }}">{{ repo }}</a></h2><span>{{ notes|length }} of {{ max_rules }}</span></div>
+  {{ rule_list(repo, notes) }}
+</section>
+{% else %}
+<div class="blank big"><p><b>No rules yet</b>{% if repos %}Add one above. {% endif %}redpen saves one by itself when a teammate corrects it in a pull request, or when you comment <code>{{ prefix }} remember</code> and the rule.</p></div>
+{% endfor %}
+{% endblock %}

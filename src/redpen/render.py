@@ -23,13 +23,16 @@ def is_proven(f: Finding, proofs: dict) -> bool:
     return p is not None and p[1].verdict == "proven"
 
 
-def keep(review: Review, proofs: dict | None = None) -> list[Finding]:
-    """Confident findings, proven ones first within each severity. A passing proof drops one."""
+def keep(review: Review, proofs: dict | None = None, least: str = "nice_to_have") -> list[Finding]:
+    """Confident findings, proven ones first within each severity. A passing proof drops one,
+    and so does being less serious than `least`."""
     proofs = proofs or {}
     kept = []
     for f in review.findings:
         p = proof_of(f, proofs)
         if p is not None and p[1].verdict == "not_reproduced":
+            continue
+        if ORDER[f.severity] > ORDER[least]:
             continue
         if f.confidence >= MIN_CONFIDENCE or is_proven(f, proofs):
             kept.append(f)

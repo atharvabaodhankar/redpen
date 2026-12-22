@@ -76,6 +76,11 @@ class GitHubClient:
     async def pull(self, repo: str, number: int) -> dict:
         return (await self._request("GET", f"/repos/{repo}/pulls/{number}")).json()
 
+    async def repositories(self) -> list[dict]:
+        """Repos this installation covers. shortcut: the first 100."""
+        resp = await self._request("GET", "/installation/repositories", params={"per_page": 100})
+        return resp.json()["repositories"]
+
     async def react(self, repo: str, comment_id: int, content: str = "+1") -> None:
         await self._request(
             "POST",

@@ -1,0 +1,88 @@
+{% macro icon(name) %}<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-{{ name }}"/></svg>{% endmacro %}
+
+{% macro mark(kind) %}<svg class="mark {{ kind }}" viewBox="0 0 24 24" aria-hidden="true"><use href="#m-{{ kind }}"/></svg>{% endmacro %}
+
+{# One button that does one thing. `fields` go along as hidden inputs. #}
+{% macro act(do, label, fields={}, kind="", icon_name="", confirm="") %}
+<form method="post" action="/dashboard/do"{% if confirm %} data-confirm="{{ confirm }}" data-yes="{{ label }}"{% endif %}>
+  {% for name, value in fields.items() %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+  <button class="btn {{ kind }}" name="do" value="{{ do }}" title="{{ label }}">{% if icon_name %}{{ icon(icon_name) }}{% endif %}{{ label }}</button>
+</form>
+{% endmacro %}
+
+{% macro counts(r) %}
+{% if r.status == "running" %}<span class="state live">Reviewing now</span>
+{% elif r.status == "failed" %}<span class="state">Could not finish</span>
+{% elif not r.total %}<span class="state clean">{{ icon("tick") }}Nothing to fix</span>
+{% else %}<span class="counts">
+  {% for kind, name in severity.items() if r.counts[kind] %}<span title="{{ name }}">{{ mark(kind) }}{{ r.counts[kind] }}<span class="sr"> {{ name|lower }}</span></span>{% endfor %}
+  {% if r.proven %}<span class="proven">{{ r.proven }} proven</span>{% endif %}
+</span>
+{% endif %}
+{% endmacro %}
+
+{% macro face(name) %}<span class="face" aria-hidden="true">{{ (name or "?")[0]|upper }}{% if name %}<img src="https://github.com/{{ name|replace("[bot]", "")|urlencode }}.png?size=64" alt="" loading="lazy" width="32" height="32">{% endif %}</span>{% endmacro %}
+
+{# `repo` false: the page is already about one repository. #}
+{% macro review_row(r, repo=true) %}
+<li data-repo="{{ r.repo }}" data-state="{{ r.status if r.status != "done" else ("must" if r.counts.must_fix else ("some" if r.total else "clean")) }}" data-text="{{ (r.title ~ " " ~ r.repo ~ "#" ~ r.number ~ " " ~ (r.author or ""))|lower }}">
+  <a class="row" href="/dashboard/reviews/{{ r.id }}">
+    {{ face(r.author) }}
+    <span class="what"><b>{{ r.title }}</b><small>{% if repo %}{{ r.repo.split("/")[1] }}{% endif %}#{{ r.number }}{% if r.author %} by {{ r.author }}{% endif %}</small></span>
+    <span class="result">{{ counts(r) }}</span>
+    <span class="num took">{{ r.took }}</span>
+    <span class="num cost">{{ r.cost }}</span>
+    <span class="when">{{ r.ago }}</span>
+  </a>
+</li>
+{% endmacro %}
+
+{% macro switch(name, on, label) %}
+<label class="switch"><input type="checkbox" role="switch" name="{{ name }}"{% if on %} checked{% endif %}><i></i><span class="sr">{{ label }}</span></label>
+{% endmacro %}
+
+{% macro toggle(name, on, title, text) %}
+<label class="toggle"><span><b>{{ title }}</b><small>{{ text }}</small></span><span class="switch"><input type="checkbox" role="switch" name="{{ name }}"{% if on %} checked{% endif %}><i></i></span></label>
+{% endmacro %}
+
+{# The settings a review follows. Used for the defaults and for one repository. #}
+{% macro review_fields(s, ignore, when, post) %}
+<fieldset>
+  <legend>When to review</legend>
+  <div class="picks">
+    {% for key, (name, text) in when.items() %}
+    <label class="pick"><input type="radio" name="when" value="{{ key }}"{% if s.when == key %} checked{% endif %}><b>{{ name }}</b><small>{{ text }}</small></label>
+    {% endfor %}
+  </div>
+</fieldset>
+<fieldset>
+  <legend>What to comment on</legend>
+  <div class="picks">
+    {% for key, (name, text) in post.items() %}
+    <label class="pick"><input type="radio" name="post" value="{{ key }}"{% if s.post == key %} checked{% endif %}>
+      <span class="ink">{% for kind in (severity|list)[:3 - loop.index0] %}{{ mark(kind) }}{% endfor %}</span>
+      <b>{{ name }}</b><small>{{ text }}</small></label>
+    {% endfor %}
+  </div>
+</fieldset>
+<div class="toggles">
+  {{ toggle("proofs", s.proofs, "Prove bugs with a test", "Writes a small test for a suspected bug and runs it in a locked-down sandbox before commenting.") }}
+  {{ toggle("skip_drafts", s.skip_drafts, "Skip drafts", "Waits until a pull request is marked ready for review.") }}
+</div>
+<label class="field"><b>Instructions</b><small>Anything a reviewer on this team should know. Plain sentences work best.</small>
+  <textarea name="instructions" rows="4" maxlength="4000" placeholder="We support Node 18, so don't suggest newer syntax.">{{ s.instructions }}</textarea></label>
+<label class="field"><b>Files to skip</b><small>One pattern per line. Lock files, minified files, snapshots, dist and vendor are always skipped.</small>
+  <textarea class="code" name="ignore" rows="3" placeholder="docs/*">{{ ignore|join("\n") }}</textarea></label>
+{% endmacro %}
+
+{% macro rule_list(repo, rules) %}
+<ul class="rules">
+  {% for note in rules|reverse %}
+  <li>{{ mark("nice_to_have") }}<p>{{ note }}</p>
+    <form method="post" action="/dashboard/do" data-confirm="Remove this rule? redpen stops following it from the next review." data-yes="Remove rule">
+      <input type="hidden" name="repo" value="{{ repo }}"><input type="hidden" name="note" value="{{ note }}">
+      <button class="btn quiet small" name="do" value="forget" aria-label="Remove rule: {{ note }}">{{ icon("close") }}</button>
+    </form></li>
+  {% endfor %}
+</ul>
+{% endmacro %}

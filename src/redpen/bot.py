@@ -1,4 +1,5 @@
 import logging
+import time
 from typing import Any
 
 import httpx
@@ -7,10 +8,10 @@ from redpen.chat import answer
 from redpen.config import Settings
 from redpen.github.auth import InstallationTokens
 from redpen.github.client import GitHubClient
-from redpen.llm import chat_model
+from redpen.llm import MODELS, chat_model
 from redpen.meter import Meter
-from redpen.repo_config import CONFIG_PATH, parse_config
-from redpen.review import review_pull_request
+from redpen.repo_config import CONFIG_PATH, dashboard_config, parse_config
+from redpen.review import files_to_review, review_pull_request
 from redpen.sandbox.client import make_sandbox
 from redpen.store import make_store
 
@@ -22,6 +23,7 @@ COMMANDS = {"pause", "resume", "review", "remember"}
 # Who may trigger model calls (and so spend the owner's budget) without being asked.
 TRUSTED = {"OWNER", "MEMBER", "COLLABORATOR"}
 MAX_CODE_CHARS = 30_000
+REPOS_TTL = 120  # seconds to remember which repos the App is installed on
 
 
 class Bot:
@@ -38,6 +40,7 @@ class Bot:
             settings.github_api_url,
             http,
         )
+        self._repos: tuple[float, list[dict]] = (0, [])
         if not (settings.usd_per_1k_input_tokens or settings.usd_per_1k_output_tokens):
             log.warning("token prices are 0, so the spending cap can never trigger")
 
@@ -45,15 +48,42 @@ class Bot:
         token = await self.tokens.get(installation_id)
         return GitHubClient(self.http, token, self.settings.github_api_url)
 
-    def model(self):
-        return chat_model(self.settings)
+    async def repos(self) -> list[dict]:
+        """Every repo the App is installed on, as GitHub describes them."""
+        read_at, repos = self._repos
+        if time.time() - read_at > REPOS_TTL:
+            repos = []
+            for installation in await self.tokens.as_app("/app/installations"):
+                gh = await self.github(installation["id"])
+                manage = installation["html_url"]
+                repos += [r | {"manage_url": manage} for r in await gh.repositories()]
+            self._repos = (time.time(), repos)
+        return repos
 
-    def cost_usd(self, meter: Meter) -> float:
+    async def installation_for(self, repo: str) -> int:
+        return (await self.tokens.as_app(f"/repos/{repo}/installation"))["id"]
+
+    async def payload_for(self, repo: str, number: int) -> dict[str, Any]:
+        """The event GitHub would send for this PR, so it can be reviewed on demand."""
+        installation = await self.installation_for(repo)
+        pr = await (await self.github(installation)).pull(repo, number)
+        repo = pr["base"]["repo"]["full_name"]  # spelled the way GitHub spells it
+        return {
+            "action": "opened",
+            "installation": {"id": installation},
+            "repository": {"full_name": repo, "owner": {"login": repo.split("/")[0]}},
+            "pull_request": pr,
+        }
+
+    def model(self, config: dict[str, Any]):
+        return chat_model(self.settings, config.get("model", ""), config.get("effort", "medium"))
+
+    def cost_usd(self, meter: Meter, config: dict[str, Any]) -> float:
         s = self.settings
-        return (
-            meter.input_tokens * s.usd_per_1k_input_tokens
-            + meter.output_tokens * s.usd_per_1k_output_tokens
-        ) / 1000
+        usd_in, usd_out = s.usd_per_1k_input_tokens * 1000, s.usd_per_1k_output_tokens * 1000
+        if picked := MODELS.get(config.get("model", "")):
+            usd_in, usd_out = picked.usd_in, picked.usd_out
+        return (meter.input_tokens * usd_in + meter.output_tokens * usd_out) / 1_000_000
 
     async def handle(self, event: str, payload: dict[str, Any]) -> None:
         try:
@@ -66,13 +96,17 @@ class Bot:
         except Exception:
             log.exception("failed to handle %s event", event)
 
-    async def allowed(self, owner: str) -> bool:
+    async def allowed(self, repo: str) -> bool:
+        owner = repo.split("/")[0]
         config = await self.store.get_config()
         if config["paused"]:
             log.info("globally paused")
             return False
         if owner not in config["allowlist"]:
             log.info("owner %s not on the allowlist", owner)
+            return False
+        if not (await self.store.repo_settings(repo)).get("enabled", True):
+            log.info("%s is switched off on the dashboard", repo)
             return False
         return True
 
@@ -87,19 +121,25 @@ class Bot:
         repo = payload["repository"]["full_name"]
         owner = payload["repository"]["owner"]["login"]
         pr = payload["pull_request"]
-        if not await self.allowed(owner) or await self.store.pr_paused(repo, pr["number"]):
+        if not await self.allowed(repo) or await self.store.pr_paused(repo, pr["number"]):
             return
         if not requested and pr.get("author_association") not in TRUSTED:
             log.info("skipping %s#%s from outside author", repo, pr["number"])
             return
+        config = await self.store.get_config()
+        saved = dashboard_config(config, await self.store.repo_settings(repo))
+        if not requested and (
+            saved.when == "ask" or (saved.when == "open" and payload["action"] == "synchronize")
+        ):
+            return
         gh = await self.github(payload["installation"]["id"])
         # Read config from the base branch so a PR cannot switch its own review off.
-        cfg = parse_config(await gh.file_text(repo, CONFIG_PATH, pr["base"]["sha"]))
+        cfg = parse_config(await gh.file_text(repo, CONFIG_PATH, pr["base"]["sha"]), saved)
         if memories := await self.store.memories(repo):
             cfg.instructions = "\n".join(
                 filter(None, [cfg.instructions, *(f"- {m}" for m in memories)])
             )
-        if not cfg.enabled or (pr.get("draft") and cfg.skip_drafts):
+        if not cfg.enabled or (pr.get("draft") and cfg.skip_drafts and not requested):
             return
         # shortcut: reviews running at the same time can overshoot the cap by one review each.
         if not await self.within_budget(owner):
@@ -112,12 +152,28 @@ class Bot:
                 )
             return
 
-        meter = Meter()
+        files = await files_to_review(gh, payload, cfg)
+        if not files:
+            return
+
+        meter, started = Meter(), time.monotonic()
+        review_id = await self.store.start_review(
+            {
+                "repo": repo,
+                "number": pr["number"],
+                "title": pr["title"],
+                "author": pr["user"]["login"],
+                "sha": pr["head"]["sha"],
+                "model": config.get("model") or self.settings.model,
+            }
+        )
+        result = {"status": "failed"}
         try:
-            outcome = await review_pull_request(
+            result = await review_pull_request(
                 gh,
-                self.model(),
+                self.model(config),
                 payload,
+                files,
                 cfg,
                 self.settings.public_url,
                 self.sandbox,
@@ -125,20 +181,15 @@ class Bot:
                 self.settings.command_prefix,
             )
         finally:  # a failed review still cost money
-            usd = self.cost_usd(meter)
+            usd = self.cost_usd(meter, config)
             await self.store.add_spend(owner, usd)
-        await self.store.record_review(
-            {
-                "repo": repo,
-                "number": pr["number"],
-                "author": pr["user"]["login"],
-                "findings": outcome.findings,
-                "must_fix": outcome.must_fix,
-                "proven": outcome.proven,
+            result |= {
                 "usd": usd,
+                "seconds": round(time.monotonic() - started),
+                "tokens": meter.input_tokens + meter.output_tokens,
             }
-        )
-        log.info("reviewed %s#%s: %d findings, $%.4f", repo, pr["number"], outcome.findings, usd)
+            await self.store.finish_review(review_id, result)
+        log.info("reviewed %s#%s: %d findings, $%.4f", repo, pr["number"], result["findings"], usd)
 
     async def on_comment(self, payload: dict[str, Any]) -> None:
         comment = payload["comment"]
@@ -151,7 +202,7 @@ class Bot:
         ):
             return
         repo = payload["repository"]["full_name"]
-        if not await self.allowed(payload["repository"]["owner"]["login"]):
+        if not await self.allowed(repo):
             return
         number = payload["issue"]["number"]
         words = body[len(prefix) :].split()
@@ -185,10 +236,11 @@ class Bot:
         """Answer one message; save a lesson when a collaborator corrects redpen."""
         repo = payload["repository"]["full_name"]
         owner = payload["repository"]["owner"]["login"]
+        config = await self.store.get_config()
         meter = Meter()
         try:
             reply = await answer(
-                self.model(),
+                self.model(config),
                 question,
                 thread,
                 code[:MAX_CODE_CHARS],
@@ -196,7 +248,7 @@ class Bot:
                 [meter],
             )
         finally:
-            await self.store.add_spend(owner, self.cost_usd(meter))
+            await self.store.add_spend(owner, self.cost_usd(meter, config))
         text = reply.reply.strip()
         if reply.remember and writer:  # only collaborators can teach the repo's memory
             await self.store.add_memory(repo, reply.remember.strip()[:300])
@@ -226,7 +278,7 @@ class Bot:
             return
         repo = payload["repository"]["full_name"]
         owner = payload["repository"]["owner"]["login"]
-        if not await self.allowed(owner) or not await self.within_budget(owner):
+        if not await self.allowed(repo) or not await self.within_budget(owner):
             return
         if comment.get("author_association") not in TRUSTED:
             return

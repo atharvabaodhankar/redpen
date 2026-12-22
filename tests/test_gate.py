@@ -80,3 +80,49 @@ async def test_outside_authors_reviewed_only_when_a_collaborator_asks():
 
 async def _pr(pr):
     return pr
+
+
+@pytest.mark.parametrize(
+    ("when", "opened", "pushed"), [("push", 1, 1), ("open", 1, 0), ("ask", 0, 0)]
+)
+async def test_when_to_review_is_set_on_the_dashboard(when, opened, pushed):
+    store = MemoryStore(allowlist=["o"])
+    await store.update_config(review={"when": when})
+    for action, times in [("opened", opened), ("synchronize", pushed)]:
+        bot, gh = make(store)
+        await bot.handle("pull_request", pr_payload(action))
+        assert len(gh.summaries) == times
+    bot, gh = make(store)
+    await bot.on_pull_request(pr_payload(draft=True), requested=True)
+    assert len(gh.summaries) == 1  # asking always works, on drafts too
+
+
+async def test_repo_switched_off_on_the_dashboard():
+    store = MemoryStore(allowlist=["o"])
+    await store.set_repo_settings("o/r", enabled=False)
+    bot, gh = make(store)
+    await bot.on_pull_request(pr_payload(), requested=True)
+    assert gh.comments == [] and store.reviews == []
+
+
+async def test_spend_uses_the_price_of_the_picked_model():
+    store = MemoryStore(allowlist=["o"])
+    await store.update_config(model="google_vertexai:gemini-3.1-flash-lite")
+    bot, _ = make(store, usd_per_1k_input_tokens=9)
+    await bot.handle("pull_request", pr_payload())
+    assert await store.spent_usd("o") == pytest.approx((1000 * 0.25 + 200 * 1.5) / 1e6)
+
+
+async def test_a_failed_review_is_kept_with_its_cost():
+    class Broken(FakeModel):
+        async def ainvoke(self, messages, config=None):
+            await super().ainvoke(messages, config)
+            raise ValueError("no")
+
+    store = MemoryStore(allowlist=["o"])
+    gh = FakeGitHub(diff=DIFF)
+    bot = FakeBot(gh, Broken(EMPTY), store, usd_per_1k_input_tokens=0.01)
+    await bot.handle("pull_request", pr_payload())
+    saved = store.reviews[0]
+    assert saved["status"] == "failed" and saved["usd"] == pytest.approx(0.01)
+    assert "could not finish" in gh.summaries[0]

@@ -38,17 +38,26 @@ Reply to any redpen comment, or mention it in the PR.
 | `@redpen remember <rule>` | collaborators | keeps the rule for later reviews in this repo |
 
 Push back on a comment ("this can't be null here") and redpen keeps that as a rule for the
-repo. Per-repo settings live in `.redpen.yml` ([example](.redpen.example.yml)): switch it
-off, skip drafts, ignore paths, add team instructions.
+repo. Per-repo settings live on the dashboard, and in `.redpen.yml` ([example](.redpen.example.yml))
+for teams that keep them with the code: switch it off, skip drafts, ignore paths, add team
+instructions.
+
+## Dashboard
+
+`/dashboard`, behind a password, is where you run redpen:
+
+- **Overview**: what it found, what it proved, what it cost, and what needs you now.
+- **Reviews**: every review with its findings. Paste a pull request link to start one.
+- **Repositories**: switch each one on or off, or give it its own settings.
+- **Rules**: everything redpen has learned. Add a rule or remove one.
+- **Settings**: when to review, what to comment on, which model, who may use it, and budgets.
+
+<img src="docs/img/dashboard.png" alt="The redpen dashboard, with sample data" width="720">
 
 ## Cost
 
 redpen runs only for accounts on its allowlist. Each account has a monthly spending cap,
-and one switch pauses everything. A page at `/dashboard`, behind a password, shows what was
-caught, what it cost, and how much of each budget is left. Pause, resume, add accounts and
-change caps from there.
-
-<img src="docs/img/dashboard.png" alt="The redpen dashboard" width="720">
+and one switch pauses everything. All of it is on the dashboard.
 
 ## How it works
 

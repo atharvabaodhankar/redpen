@@ -1,0 +1,52 @@
+{% from "macros.html" import icon, act %}
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="robots" content="noindex">
+<title>{% block title %}{% endblock %} · redpen</title>
+<link rel="icon" href="/assets/logo.svg?v={{ assets }}">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400..800&amp;display=swap">
+<link rel="stylesheet" href="/assets/app.css?v={{ assets }}">
+<script src="/assets/app.js?v={{ assets }}" defer></script>
+</head>
+<body{% if pulse %} data-pulse="{{ pulse }}"{% endif %}>
+{% include "icons.svg" %}
+<a class="skip" href="#main">Skip to the page</a>
+<div class="app">
+  <aside class="side">
+    <a class="brand" href="/dashboard"><img src="/assets/logo.svg?v={{ assets }}" alt="" width="30" height="30">redpen</a>
+    <button class="find" type="button" data-open="jump" aria-label="Search">{{ icon("search") }}<span>Search</span><kbd>Ctrl K</kbd></button>
+    <nav aria-label="Pages">
+      {% for name, href in [("Overview", "/dashboard"), ("Reviews", "/dashboard/reviews"), ("Repositories", "/dashboard/repos"), ("Rules", "/dashboard/rules"), ("Settings", "/dashboard/settings")] %}
+      {% set here = path == href or (href != "/dashboard" and path.startswith(href)) %}
+      <a href="{{ href }}" title="{{ name }}" aria-label="{{ name }}"{% if here %} aria-current="page"{% endif %}>{{ icon(href.split("/")[-1] if loop.index > 1 else "overview") }}<span>{{ name }}</span></a>
+      {% endfor %}
+    </nav>
+    <div class="foot">
+      <p class="power{% if config.paused %} off{% endif %}"><i></i>{{ "Paused" if config.paused else "Reviewing" }}</p>
+      {% if config.paused %}{{ act("resume", "Resume", kind="small", icon_name="play") }}
+      {% else %}{{ act("pause", "Pause", kind="small quiet", icon_name="pause", confirm="Pause every review? New pull requests and questions get no answer until you resume.") }}{% endif %}
+    </div>
+  </aside>
+  <main id="main">
+    {% if config.paused %}
+    <div class="banner"><p><b>redpen is paused.</b> New pull requests are not reviewed.</p>{{ act("resume", "Resume reviews", kind="main small") }}</div>
+    {% endif %}
+    {% block main %}{% endblock %}
+  </main>
+</div>
+{% if toast %}<div class="toast {{ toast.kind }}" role="{{ "alert" if toast.kind == "error" else "status" }}"><p>{{ toast.text }}</p><button type="button" aria-label="Close">{{ icon("close") }}</button></div>{% endif %}
+<dialog id="jump" aria-label="Quick search">
+  <form method="post" action="/dashboard/do">
+    <label>{{ icon("search") }}<span class="sr">Search, or paste a pull request link</span><input name="pr" autocomplete="off" spellcheck="false" placeholder="Search, or paste a pull request link"></label>
+    <div class="results" role="listbox" aria-label="Results"></div>
+    <button class="go" name="do" value="review" hidden>{{ icon("play") }}<span>Review this pull request</span><kbd>Enter</kbd></button>
+  </form>
+</dialog>
+<dialog id="confirm" aria-labelledby="ask"><p id="ask"></p><div class="ends"><button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn main" data-yes></button></div></dialog>
+</body>
+</html>

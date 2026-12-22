@@ -27,7 +27,8 @@ class MemoryStore:
         }
         self.caps: dict[str, float] = {}
         self.spend: dict[str, float] = {}
-        self.paused_prs: set[str] = set()
+        self.paused: dict[str, tuple[str, int]] = {}
+        self.repos: dict[str, dict] = {}
         self.reviews: list[dict] = []
         self.memory: dict[str, list[str]] = {}
 
@@ -51,16 +52,40 @@ class MemoryStore:
         self.spend[key] = self.spend.get(key, 0.0) + usd
 
     async def pr_paused(self, repo: str, number: int) -> bool:
-        return pr_key(repo, number) in self.paused_prs
+        return pr_key(repo, number) in self.paused
 
     async def set_pr_paused(self, repo: str, number: int, paused: bool) -> None:
-        (self.paused_prs.add if paused else self.paused_prs.discard)(pr_key(repo, number))
+        self.paused.pop(pr_key(repo, number), None)
+        if paused:
+            self.paused[pr_key(repo, number)] = (repo, number)
 
-    async def record_review(self, entry: dict) -> None:
-        self.reviews.append({"at": time.time(), **entry})
+    async def paused_prs(self) -> list[tuple[str, int]]:
+        return sorted(self.paused.values())
 
-    async def recent_reviews(self, limit: int = 50) -> list[dict]:
-        return sorted(self.reviews, key=lambda r: r["at"], reverse=True)[:limit]
+    async def repo_settings(self, repo: str) -> dict:
+        return dict(self.repos.get(repo, {}))
+
+    async def all_repo_settings(self) -> dict[str, dict]:
+        return dict(self.repos)
+
+    async def set_repo_settings(self, repo: str, **fields) -> None:
+        self.repos[repo] = self.repos.get(repo, {}) | fields
+
+    async def start_review(self, entry: dict) -> str:
+        """Save a review as running and return its id."""
+        review_id = str(len(self.reviews) + 1)
+        self.reviews.append({"id": review_id, "at": time.time(), "status": "running", **entry})
+        return review_id
+
+    async def finish_review(self, review_id: str, fields: dict) -> None:
+        self.reviews[int(review_id) - 1] |= fields
+
+    async def review(self, review_id: str) -> dict | None:
+        return next((r for r in self.reviews if r["id"] == review_id), None)
+
+    async def recent_reviews(self, limit: int = 50, since: float = 0) -> list[dict]:
+        found = [r for r in self.reviews if r["at"] >= since]
+        return sorted(found, key=lambda r: r["at"], reverse=True)[:limit]
 
     async def memories(self, repo: str) -> list[str]:
         return list(self.memory.get(repo, []))
@@ -68,6 +93,12 @@ class MemoryStore:
     async def add_memory(self, repo: str, note: str) -> None:
         notes = [n for n in self.memory.get(repo, []) if n != note] + [note]
         self.memory[repo] = notes[-MAX_MEMORIES:]
+
+    async def forget(self, repo: str, note: str) -> None:
+        self.memory[repo] = [n for n in self.memory.get(repo, []) if n != note]
+
+    async def all_memories(self) -> dict[str, list[str]]:
+        return {repo: list(notes) for repo, notes in self.memory.items() if notes}
 
 
 class FirestoreStore:
@@ -110,12 +141,39 @@ class FirestoreStore:
         doc = self.db.collection("paused_prs").document(pr_key(repo, number))
         await (doc.set({"repo": repo, "number": number}) if paused else doc.delete())
 
-    async def record_review(self, entry: dict) -> None:
-        await self.db.collection("reviews").add({"at": time.time(), **entry})
+    async def paused_prs(self) -> list[tuple[str, int]]:
+        docs = [d.to_dict() async for d in self.db.collection("paused_prs").stream()]
+        return sorted((d["repo"], d["number"]) for d in docs)
 
-    async def recent_reviews(self, limit: int = 50) -> list[dict]:
-        q = self.db.collection("reviews").order_by("at", direction="DESCENDING").limit(limit)
-        return [d.to_dict() async for d in q.stream()]
+    async def repo_settings(self, repo: str) -> dict:
+        snap = await self.db.collection("repos").document(repo.replace("/", "__")).get()
+        return snap.to_dict() or {}
+
+    async def all_repo_settings(self) -> dict[str, dict]:
+        docs = [d.to_dict() async for d in self.db.collection("repos").stream()]
+        return {d["repo"]: d for d in docs}
+
+    async def set_repo_settings(self, repo: str, **fields) -> None:
+        doc = self.db.collection("repos").document(repo.replace("/", "__"))
+        await doc.set({"repo": repo, **fields}, merge=True)
+
+    async def start_review(self, entry: dict) -> str:
+        _, doc = await self.db.collection("reviews").add(
+            {"at": time.time(), "status": "running", **entry}
+        )
+        return doc.id
+
+    async def finish_review(self, review_id: str, fields: dict) -> None:
+        await self.db.collection("reviews").document(review_id).set(fields, merge=True)
+
+    async def review(self, review_id: str) -> dict | None:
+        snap = await self.db.collection("reviews").document(review_id).get()
+        return snap.to_dict() | {"id": snap.id} if snap.exists else None
+
+    async def recent_reviews(self, limit: int = 50, since: float = 0) -> list[dict]:
+        q = self.db.collection("reviews").where(filter=self._fs.FieldFilter("at", ">=", since))
+        q = q.order_by("at", direction="DESCENDING").limit(limit)
+        return [d.to_dict() | {"id": d.id} async for d in q.stream()]
 
     async def memories(self, repo: str) -> list[str]:
         snap = await self.db.collection("memory").document(repo.replace("/", "__")).get()
@@ -126,6 +184,14 @@ class FirestoreStore:
         notes = [n for n in await self.memories(repo) if n != note] + [note]
         doc = self.db.collection("memory").document(repo.replace("/", "__"))
         await doc.set({"repo": repo, "notes": notes[-MAX_MEMORIES:]})
+
+    async def forget(self, repo: str, note: str) -> None:
+        doc = self.db.collection("memory").document(repo.replace("/", "__"))
+        await doc.set({"repo": repo, "notes": self._fs.ArrayRemove([note])}, merge=True)
+
+    async def all_memories(self) -> dict[str, list[str]]:
+        docs = [d.to_dict() async for d in self.db.collection("memory").stream()]
+        return {d["repo"]: d["notes"] for d in docs if d["notes"]}
 
 
 def make_store(backend: str, project: str = ""):
