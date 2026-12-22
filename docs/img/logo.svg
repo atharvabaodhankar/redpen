@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="192 188 640 640" role="img" aria-label="redpen">
+<mask id="slit"><path fill="#fff" d="M0 0H1024V1024H0Z"/><path stroke="#000" stroke-width="20" d="M240 713L470 478"/><circle cx="470" cy="478" r="32"/></mask>
+<g fill="#d1201c" stroke-linecap="round" stroke-linejoin="round">
+<path mask="url(#slit)" d="M240 698L380 364Q480 335 561 263L681 380Q620 455 587 564L257 712Z"/>
+<path stroke="#d1201c" stroke-width="22" d="M580 212L733 359L720 373L567 226Z"/>
+<path fill="none" stroke="#d1201c" stroke-width="24" d="M237 736C237 800 300 812 360 812C480 812 560 775 675 775C720 775 760 782 788 793"/>
+</g>
+</svg>

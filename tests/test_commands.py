@@ -27,7 +27,7 @@ async def test_review_command_reruns_review_and_unpauses():
     bot = FakeBot(FakeGitHub(diff=DIFF), FakeModel(EMPTY))
     await bot.store.set_pr_paused("o/r", 1, True)
     await bot.handle("issue_comment", comment_payload("@redpen review"))
-    assert len(bot.gh.reviews) == 1
+    assert len(bot.gh.summaries) == 1
 
 
 async def test_not_a_command():

@@ -37,11 +37,28 @@ async def test_review_posts_inline_comment_and_summary():
     [posted] = gh.reviews
     assert posted["commit_id"] == "abc123"
     assert posted["comments"][0]["line"] == 3
-    assert "Crash on empty list" in posted["body"] and "card.svg" in posted["body"]
+    assert "#issuecomment-1" in posted["body"]
+    [(_, _, working)] = gh.comments
+    assert "working.svg" in working and "sha=abc123&files=1&lines=2" in working
+    [summary] = gh.summaries
+    assert "Crash on empty list" in summary and "/card.svg" in summary
     assert "+    total = sum(xs)" in model.prompts[0][1][1]
 
 
 async def test_empty_diff_posts_nothing():
     gh = FakeGitHub(diff="")
     await FakeBot(gh, FakeModel(review_with())).handle("pull_request", pr_payload())
-    assert gh.reviews == []
+    assert gh.reviews == [] and gh.comments == []
+
+
+async def test_clean_review_only_updates_the_working_comment():
+    gh = FakeGitHub(diff=DIFF)
+    await FakeBot(gh, FakeModel(review_with())).handle("pull_request", pr_payload())
+    assert gh.reviews == [] and "Nothing to fix" in gh.summaries[0]
+
+
+async def test_failed_review_replaces_the_working_card():
+    gh = FakeGitHub(diff=DIFF)
+    await FakeBot(gh, FakeModel(None)).handle("pull_request", pr_payload())  # no valid review
+    [body] = gh.summaries
+    assert "could not finish" in body and "`@redpen review`" in body

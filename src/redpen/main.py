@@ -11,7 +11,7 @@ from fastapi.security import HTTPBasic, HTTPBasicCredentials
 
 from redpen import __version__
 from redpen.bot import Bot
-from redpen.card import card_svg
+from redpen.card import card_svg, working_svg
 from redpen.config import get_settings
 from redpen.dashboard import render
 from redpen.github.signature import verify_signature
@@ -20,6 +20,12 @@ from redpen.github.signature import verify_signature
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 # httpx logs full URLs at INFO, and GitHub puts a download token in the tarball URL.
 logging.getLogger("httpx").setLevel(logging.WARNING)
+
+
+def svg_response(svg: str) -> Response:
+    # The URL holds all the content, so it can be cached for good.
+    headers = {"Cache-Control": "public, max-age=31536000, immutable"}
+    return Response(svg, media_type="image/svg+xml", headers=headers)
 
 
 def create_app(bot: Bot | None = None) -> FastAPI:
@@ -48,10 +54,16 @@ def create_app(bot: Bot | None = None) -> FastAPI:
         risk: str = "low",
         proven: int = Query(0, ge=0, le=999),
     ) -> Response:
-        svg = card_svg(author, must, should, nice, risk, proven)
-        # The URL holds all the content, so it can be cached for good.
-        headers = {"Cache-Control": "public, max-age=31536000, immutable"}
-        return Response(svg, media_type="image/svg+xml", headers=headers)
+        return svg_response(card_svg(author, must, should, nice, risk, proven))
+
+    @app.get("/working.svg")
+    def working(
+        author: str = "",
+        sha: str = "",
+        files: int = Query(0, ge=0, le=99999),
+        lines: int = Query(0, ge=0, le=9999999),
+    ) -> Response:
+        return svg_response(working_svg(author, sha, files, lines))
 
     basic = HTTPBasic(realm="redpen")
 

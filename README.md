@@ -13,6 +13,9 @@ Read [an example review](docs/EXAMPLE.md) to see the result.
 
 ## What a review contains
 
+redpen comments as soon as it starts, with a card that animates while it reads. When it is
+done, the summary replaces that card in the same comment.
+
 - **A summary for the author.** A short card with the verdict and risk level, then a few
   lines on what the change does.
 - **What this could break.** A table of risks, ranked, even when no single line is wrong.

@@ -50,8 +50,14 @@ class GitHubClient:
             raise
         return base64.b64decode(resp.json()["content"]).decode(errors="replace")
 
-    async def comment(self, repo: str, number: int, body: str) -> None:
-        await self._request("POST", f"/repos/{repo}/issues/{number}/comments", json={"body": body})
+    async def comment(self, repo: str, number: int, body: str) -> int:
+        """Post a comment on the PR and return its id."""
+        path = f"/repos/{repo}/issues/{number}/comments"
+        return (await self._request("POST", path, json={"body": body})).json()["id"]
+
+    async def edit_comment(self, repo: str, comment_id: int, body: str) -> None:
+        path = f"/repos/{repo}/issues/comments/{comment_id}"
+        await self._request("PATCH", path, json={"body": body})
 
     async def review(
         self, repo: str, number: int, commit_id: str, body: str, comments: list[dict]

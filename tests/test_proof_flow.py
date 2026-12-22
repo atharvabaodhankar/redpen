@@ -53,5 +53,5 @@ async def test_proven_finding_is_badged_and_disproven_one_dropped():
     assert not any("Wrong average" in b for b in bodies)  # its test passed: not a bug
     ghost = next(b for b in bodies if "never ran" in b)
     assert "Proven" not in ghost  # a claimed proof that never ran earns no badge
-    assert "proven=1" in posted["body"] and bot.store.reviews[0]["proven"] == 1
+    assert "proven=1" in gh.summaries[0] and bot.store.reviews[0]["proven"] == 1
     assert model.seen[1][-1].content.startswith("proven")

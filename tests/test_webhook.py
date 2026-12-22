@@ -31,7 +31,7 @@ def test_opened_pr_gets_reviewed():
     )
     with TestClient(create_app(bot)) as client:
         assert post(client, "pull_request", pr_payload()).status_code == 202
-    assert len(bot.gh.reviews) == 1
+    assert len(bot.gh.summaries) == 1
 
 
 def test_ignores_other_events():

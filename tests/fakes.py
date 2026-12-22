@@ -17,6 +17,7 @@ class FakeGitHub:
         self.perm = permission
         self.comments: list[tuple[str, int, str]] = []
         self.reviews: list[dict] = []
+        self.summaries: list[str] = []  # what the "working" comment became
         self.reactions: list[tuple[int, str]] = []
         self.push_diff: str | None = None
         self.repo_files: dict[str, str] | None = None  # None: tarball unavailable
@@ -36,6 +37,10 @@ class FakeGitHub:
 
     async def comment(self, repo, number, body):
         self.comments.append((repo, number, body))
+        return len(self.comments)
+
+    async def edit_comment(self, repo, comment_id, body):
+        self.summaries.append(body)
 
     async def review(self, repo, number, commit_id, body, comments):
         self.reviews.append({"commit_id": commit_id, "body": body, "comments": comments})

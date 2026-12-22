@@ -19,11 +19,11 @@ Deploying: follow [docs/DEPLOY.md](docs/DEPLOY.md) top to bottom.
 
 | Path | What it does |
 |---|---|
-| `src/redpen/main.py` | HTTP routes: `/webhook`, `/healthz`, `/card.svg`, `/dashboard` |
+| `src/redpen/main.py` | HTTP routes: `/webhook`, `/healthz`, `/card.svg`, `/working.svg`, `/dashboard` |
 | `src/redpen/bot.py` | Routes GitHub events to the right work |
 | `src/redpen/review.py` | One review: diff → model → summary and inline comments |
 | `src/redpen/render.py` | Turns a review into GitHub markdown and comments |
-| `src/redpen/card.py` | The animated SVG header card |
+| `src/redpen/card.py` | The animated SVG cards: "working" while a review runs, then the result |
 | `src/redpen/llm.py` | Builds the model from `REDPEN_MODEL` ("provider:model") |
 | `src/redpen/github/` | Webhook signature, App auth, REST client |
 | `src/redpen/agent.py` | LangGraph agent loop that ends in a structured `Review` |

@@ -11,7 +11,14 @@ from redpen.code_index import changed_functions
 from redpen.diff import FileDiff, parse_diff
 from redpen.linters import lint
 from redpen.prompts import SYSTEM, user_prompt
-from redpen.render import inline_comments, is_proven, keep, summary_body
+from redpen.render import (
+    failed_body,
+    inline_comments,
+    is_proven,
+    keep,
+    summary_body,
+    working_body,
+)
 from redpen.repo_config import RepoConfig
 from redpen.schema import Review
 from redpen.tools import make_tools
@@ -108,6 +115,21 @@ async def review_pull_request(
     files = [f for f in files if not f.deleted and not cfg.ignores(f.path)]
     if not files:
         return Outcome()
+    author, sha = pr["user"]["login"], pr["head"]["sha"]
+    note = await gh.comment(repo, pr["number"], working_body(card_base, author, sha, files))
+    try:
+        return await _review(
+            gh, model, repo, pr, files, note, cfg, card_base, sandbox, callbacks, prefix
+        )
+    except Exception:  # never leave the "working" card running for good
+        await gh.edit_comment(repo, note, failed_body(prefix))
+        raise
+
+
+async def _review(
+    gh, model, repo, pr, files, note, cfg, card_base, sandbox, callbacks, prefix
+) -> Outcome:
+    """Review the files, post inline comments, then turn comment `note` into the summary."""
     proofs: dict = {}
     try:
         tarball = await gh.tarball(repo, pr["head"]["sha"])
@@ -121,7 +143,12 @@ async def review_pull_request(
     findings = keep(review, proofs)
     comments, outside = inline_comments(findings, files, proofs)
     body = summary_body(review, findings, outside, pr["user"]["login"], card_base, proofs, prefix)
-    await gh.review(repo, pr["number"], pr["head"]["sha"], body, comments)
+    if comments:
+        n = len(comments)
+        link = f"https://github.com/{repo}/pull/{pr['number']}#issuecomment-{note}"
+        intro = f"{n} comment{'s' * (n != 1)} on this change. [Read the summary]({link})."
+        await gh.review(repo, pr["number"], pr["head"]["sha"], intro, comments)
+    await gh.edit_comment(repo, note, body)
     return Outcome(
         findings=len(findings),
         must_fix=sum(f.severity == "must_fix" for f in findings),

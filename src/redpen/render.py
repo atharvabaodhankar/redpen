@@ -63,6 +63,24 @@ def card_url(
     return f"{base.rstrip('/')}/card.svg?{urlencode(query)}"
 
 
+def working_body(base: str, author: str, sha: str, files: list[FileDiff]) -> str:
+    """The comment posted the moment a review starts; the summary replaces it."""
+    alt = "redpen is reading this change. The review will replace this comment."
+    if not base:
+        return alt
+    lines = sum(len(f.added) for f in files)
+    query = urlencode({"author": author, "sha": sha, "files": len(files), "lines": lines})
+    url = f"{base.rstrip('/')}/working.svg?{query}"
+    return f'<p align="center"><img src="{url}" alt="{alt}" width="720"></p>'
+
+
+def failed_body(prefix: str) -> str:
+    return (
+        "redpen could not finish this review. Nothing is wrong with your PR; "
+        f"comment `{prefix} review` to try again."
+    )
+
+
 def fence(text: str, lang: str = "") -> str:
     ticks = "````" if "```" in text else "```"
     return f"{ticks}{lang}\n{text.rstrip()}\n{ticks}"
