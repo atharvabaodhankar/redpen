@@ -115,7 +115,14 @@ class Bot:
         meter = Meter()
         try:
             outcome = await review_pull_request(
-                gh, self.model(), payload, cfg, self.settings.public_url, self.sandbox, [meter]
+                gh,
+                self.model(),
+                payload,
+                cfg,
+                self.settings.public_url,
+                self.sandbox,
+                [meter],
+                self.settings.command_prefix,
             )
         finally:  # a failed review still cost money
             usd = self.cost_usd(meter)

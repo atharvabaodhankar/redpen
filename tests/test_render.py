@@ -58,7 +58,8 @@ def test_summary_mentions_author_and_card():
         risks=[Risk(area="Billing", why="w", level="medium")],
         findings=[],
     )
-    body = summary_body(r, [], [], "alice", "https://redpen.example")
+    body = summary_body(r, [], [], "alice", "https://redpen.example", prefix="@redpen-ab")
+    assert "`@redpen-ab pause`" in body
     assert "@alice, adds retries." in body
     assert "https://redpen.example/card.svg?author=alice" in body
     assert "Nothing to fix" in body and "Walkthrough of 1 file<" in body

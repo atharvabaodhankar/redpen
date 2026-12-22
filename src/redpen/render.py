@@ -116,6 +116,7 @@ def summary_body(
     author: str,
     card_base: str,
     proofs: dict | None = None,
+    prefix: str = "@redpen",
 ) -> str:
     proofs = proofs or {}
     proven = sum(is_proven(f, proofs) for f in findings)
@@ -166,6 +167,6 @@ def summary_body(
 
     out.append(
         "<sub>redpen. Reply to any comment to discuss it; "
-        "`@redpen pause` stops reviews on this PR.</sub>"
+        f"`{prefix} pause` stops reviews on this PR.</sub>"
     )
     return "\n".join(out)

@@ -20,8 +20,8 @@ class Settings(BaseSettings):
     # Model (Vertex AI)
     gcp_project: str = ""
     gcp_location: str = "us-central1"
-    # "provider:model". Examples: "vertex_maas:meta/<model-id>" (Model Garden, pay per token),
-    # "google_vertexai:gemini-2.5-flash", or any provider LangChain's init_chat_model knows.
+    # "provider:model". Examples: "vertex_maas:meta/muse-ember-1.1" (Model Garden, pay per token),
+    # "google_vertexai:gemini-3.1-flash-lite", or any provider LangChain's init_chat_model knows.
     model: str = ""
     usd_per_1k_input_tokens: float = 0.0
     usd_per_1k_output_tokens: float = 0.0

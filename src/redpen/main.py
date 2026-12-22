@@ -18,6 +18,8 @@ from redpen.github.signature import verify_signature
 
 # Cloud Run collects stdout/stderr; without this, INFO lines like "reviewed o/r#4" are lost.
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+# httpx logs full URLs at INFO, and GitHub puts a download token in the tarball URL.
+logging.getLogger("httpx").setLevel(logging.WARNING)
 
 
 def create_app(bot: Bot | None = None) -> FastAPI:

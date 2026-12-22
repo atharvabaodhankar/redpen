@@ -98,6 +98,7 @@ async def review_pull_request(
     card_base: str,
     sandbox=None,
     callbacks=(),
+    prefix: str = "@redpen",
 ) -> Outcome:
     """Callbacks see every model call, so spend is counted even if this fails midway."""
     repo = payload["repository"]["full_name"]
@@ -119,7 +120,7 @@ async def review_pull_request(
         review = await run_review(model, pr, files, cfg.instructions, callbacks)
     findings = keep(review, proofs)
     comments, outside = inline_comments(findings, files, proofs)
-    body = summary_body(review, findings, outside, pr["user"]["login"], card_base, proofs)
+    body = summary_body(review, findings, outside, pr["user"]["login"], card_base, proofs, prefix)
     await gh.review(repo, pr["number"], pr["head"]["sha"], body, comments)
     return Outcome(
         findings=len(findings),

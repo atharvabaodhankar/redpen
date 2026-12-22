@@ -13,23 +13,35 @@ a **budget alert**, and a single teardown section at the end.
 ```bash
 export PROJECT_ID="your-gcp-project-id"
 export REGION="asia-south1"          # Cloud Run region (Mumbai)
-export MODEL_LOCATION="us-central1"  # where your model is offered in Vertex AI; check Model Garden
-export REDPEN_MODEL="vertex_maas:meta/<model-id>"   # see "Choosing the model" below
-export PRICE_IN="<usd-per-1k-input-tokens>"    # from the Vertex AI pricing page for your model
-export PRICE_OUT="<usd-per-1k-output-tokens>"  # these two drive the spending cap
+export MODEL_LOCATION="global"       # where your model is offered; Muse Ember is global only
+export REDPEN_MODEL="vertex_maas:meta/muse-ember-1.1"   # see "Choosing the model" below
+export PRICE_IN="0.00007"    # USD per 1,000 input tokens; Google lists prices per 1M, so divide by 1,000
+export PRICE_OUT="0.00035"   # USD per 1,000 output tokens; these two drive the spending cap
 export SERVICE="redpen"
 export SA="redpen-runner@${PROJECT_ID}.iam.gserviceaccount.com"
 gcloud config set project "$PROJECT_ID"
+gcloud config set billing/quota_project "$PROJECT_ID"   # the budget command in step 12 needs it
 ```
+
+The project needs billing linked: `gcloud billing projects link "$PROJECT_ID" --billing-account=<id>`.
+If that says the Cloud Billing API is disabled, run
+`gcloud services enable cloudbilling.googleapis.com` first.
 
 ### Choosing the model
 
-`REDPEN_MODEL` is `provider:model`. Change it any time with one command (step 9), no code change.
+`REDPEN_MODEL` is `provider:model`. Change it any time with one command (step 11), no code change.
 
 | Kind | Example value |
 |---|---|
-| Model Garden partner model (Meta and others), pay per token | `vertex_maas:meta/<model-id>` |
-| Gemini on Vertex AI | `google_vertexai:gemini-2.5-flash` |
+| Meta Muse Ember 1.1 (Preview), $0.07 in / $0.35 out per 1M tokens | `vertex_maas:meta/muse-ember-1.1` |
+| Gemini 3.1 Flash-Lite, $0.25 in / $1.50 out per 1M tokens | `google_vertexai:gemini-3.1-flash-lite` |
+
+Prices are from December 2026. Check the official pages before you rely on them:
+[partner models](https://cloud.google.com/model-garden/partner-models/pricing),
+[Gemini](https://cloud.google.com/vertex-ai/generative-ai/pricing).
+
+A new project gets only 6 Muse Ember requests a minute, so redpen spaces its calls 10 seconds
+apart (`MUSE_PACE` in `src/redpen/llm.py`). If Google raises your quota, raise that too.
 
 Find the exact model id on the model's Model Garden page ("Use this model" / API
 sample). Enable the model there first; partner models need a one-time click to accept
@@ -41,8 +53,11 @@ their terms.
 gcloud services enable run.googleapis.com aiplatform.googleapis.com \
   firestore.googleapis.com secretmanager.googleapis.com \
   artifactregistry.googleapis.com cloudbuild.googleapis.com compute.googleapis.com \
-  billingbudgets.googleapis.com
+  billingbudgets.googleapis.com cloudbilling.googleapis.com \
+  cloudresourcemanager.googleapis.com iam.googleapis.com
 ```
+
+Do step 12 (the budget alert) now, before anything can cost money.
 
 ## 2. Firestore (allowlist, pause switch, spending caps, memory)
 
@@ -68,16 +83,22 @@ GitHub → Settings → Developer settings → GitHub Apps → **New GitHub App*
 
 | Field | Value |
 |---|---|
-| Name | `redpen` (must be unique on GitHub; add a suffix if taken) |
+| Name | `redpen-<you>` (`redpen` itself is taken: it is a GitHub user) |
 | Homepage URL | your repo URL |
-| Webhook URL | `https://example.com/webhook` for now; fixed in step 7 |
-| Webhook secret | output of `openssl rand -hex 32` (keep it for step 5) |
+| Webhook URL | `https://redpen-<project-number>.<region>.run.app/webhook` (Cloud Run's fixed address; checked in step 7) |
+| Webhook secret | the `redpen-webhook-secret` value; create it first with step 5 |
 | Repository permissions | Contents: **Read** · Pull requests: **Read & write** · Issues: **Read & write** · Metadata: **Read** |
 | Subscribe to events | **Pull request**, **Issue comment**, **Pull request review comment** |
 | Where can it be installed | **Only on this account** (private use) |
 
-If the name `redpen` is taken and you pick another (say `redpen-ab`), add
-`REDPEN_BOT_LOGIN=redpen-ab[bot]` and `REDPEN_COMMAND_PREFIX=@redpen-ab` to the env vars in step 6.
+Find the project number with `gcloud projects describe "$PROJECT_ID" --format='value(projectNumber)'`.
+Then set these for step 6, using the app name you chose:
+
+```bash
+export APP_ID="<app-id>"
+export BOT_LOGIN="redpen-<you>[bot]"
+export COMMAND_PREFIX="@redpen-<you>"
+```
 
 After creating it: note the **App ID**, then **Generate a private key** (downloads a `.pem`).
 Then **Install App** on the repos you want reviewed.
@@ -85,10 +106,14 @@ Then **Install App** on the repos you want reviewed.
 ## 5. Store the secrets
 
 ```bash
-printf '%s' "<webhook-secret>" | gcloud secrets create redpen-webhook-secret --data-file=-
+openssl rand -hex 32 | tr -d '\r\n' | gcloud secrets create redpen-webhook-secret --data-file=-
 gcloud secrets create redpen-private-key --data-file=path/to/redpen.private-key.pem
-printf '%s' "$(openssl rand -hex 24)" | gcloud secrets create redpen-dashboard-token --data-file=-
+openssl rand -hex 24 | tr -d '\r\n' | gcloud secrets create redpen-dashboard-token --data-file=-
 ```
+
+To paste the webhook secret into GitHub without showing it, pipe
+`gcloud secrets versions access latest --secret redpen-webhook-secret` into `pbcopy` (macOS)
+or `Set-Clipboard` (PowerShell).
 
 Delete the downloaded `.pem` afterwards. Never commit it (`.gitignore` already blocks `*.pem`).
 
@@ -101,7 +126,7 @@ gcloud run deploy "$SERVICE" --source . --region "$REGION" \
   --min-instances 0 --max-instances 1 \
   --cpu 1 --memory 1Gi --timeout 600 --concurrency 4 \
   --no-cpu-throttling \
-  --set-env-vars "REDPEN_GITHUB_APP_ID=<app-id>,REDPEN_GCP_PROJECT=${PROJECT_ID},REDPEN_GCP_LOCATION=${MODEL_LOCATION},REDPEN_MODEL=${REDPEN_MODEL},REDPEN_USD_PER_1K_INPUT_TOKENS=${PRICE_IN},REDPEN_USD_PER_1K_OUTPUT_TOKENS=${PRICE_OUT},REDPEN_STORE_BACKEND=firestore" \
+  --set-env-vars "REDPEN_GITHUB_APP_ID=${APP_ID},REDPEN_BOT_LOGIN=${BOT_LOGIN},REDPEN_COMMAND_PREFIX=${COMMAND_PREFIX},REDPEN_GCP_PROJECT=${PROJECT_ID},REDPEN_GCP_LOCATION=${MODEL_LOCATION},REDPEN_MODEL=${REDPEN_MODEL},REDPEN_USD_PER_1K_INPUT_TOKENS=${PRICE_IN},REDPEN_USD_PER_1K_OUTPUT_TOKENS=${PRICE_OUT},REDPEN_STORE_BACKEND=firestore" \
   --set-secrets "REDPEN_GITHUB_WEBHOOK_SECRET=redpen-webhook-secret:latest,REDPEN_GITHUB_PRIVATE_KEY=redpen-private-key:latest,REDPEN_DASHBOARD_TOKEN=redpen-dashboard-token:latest"
 ```
 
@@ -122,7 +147,8 @@ echo "$URL"
 gcloud run services update "$SERVICE" --region "$REGION" --update-env-vars "REDPEN_PUBLIC_URL=${URL}"
 ```
 
-In the GitHub App settings set **Webhook URL** to `${URL}/webhook` and save.
+In the GitHub App settings check that **Webhook URL** is `${URL}/webhook`. `gcloud` may show a second
+address ending in `.a.run.app`; both reach the same service.
 
 ## 8. Proof sandbox (where redpen runs its bug-proving tests)
 
@@ -158,12 +184,12 @@ gcloud run services update "$SERVICE" --region "$REGION" --update-env-vars "REDP
 ```
 
 Without `REDPEN_SANDBOX_URL` redpen still reviews; it just cannot prove findings.
-After each main redeploy, redeploy the sandbox with the new `IMAGE` the same way.
+After each main redeploy, give the sandbox the new image too (step 11).
 
 Check that it is locked down:
 
 ```bash
-curl -s -o /dev/null -w '%{http_code}\n' "$SANDBOX_URL/healthz"   # 403: callers need redpen's identity
+curl -s -o /dev/null -w '%{http_code}\n' -X POST "$SANDBOX_URL/run" -d '{}'   # 403: callers need redpen's identity
 ```
 
 ## 9. Turn reviews on (allowlist and caps)
@@ -188,9 +214,11 @@ Dashboard: open `${URL}/dashboard`, any username, password from
 
 
 ```bash
-curl -s "$URL/healthz"                       # {"status":"ok",...}
+curl -s -o /dev/null -w '%{http_code}\n' "$URL/dashboard"   # 401 (asks for a password)
 curl -s -o /dev/null -w '%{http_code}\n' -X POST "$URL/webhook" -d '{}'   # 401 (unsigned)
 ```
+
+`/healthz` answers 404 on Cloud Run: Google reserves that path and the request never reaches redpen.
 
 Then open a small PR in an installed repo. Within a minute or two a review appears.
 GitHub App settings → **Advanced** → Recent deliveries shows each webhook and its response.
@@ -203,11 +231,15 @@ gcloud run services logs read "$SERVICE" --region "$REGION" --limit 50
 ## 11. Day-to-day
 
 ```bash
-# Switch model
-gcloud run services update "$SERVICE" --region "$REGION" --update-env-vars "REDPEN_MODEL=google_vertexai:gemini-2.5-flash"
+# Switch model (always change the prices with it, or the spending cap will be wrong)
+gcloud run services update "$SERVICE" --region "$REGION" --update-env-vars \
+  "REDPEN_MODEL=google_vertexai:gemini-3.1-flash-lite,REDPEN_USD_PER_1K_INPUT_TOKENS=0.00025,REDPEN_USD_PER_1K_OUTPUT_TOKENS=0.0015"
 
-# Redeploy after code changes (then redeploy the sandbox with the new image, see above)
+# Redeploy both services after code changes
 gcloud run deploy "$SERVICE" --source . --region "$REGION"
+IMAGE=$(gcloud run services describe "$SERVICE" --region "$REGION" \
+  --format='value(spec.template.spec.containers[0].image)')
+gcloud run services update redpen-sandbox --image "$IMAGE" --region "$REGION"
 ```
 
 ## 12. Budget alert (do this once)
@@ -234,7 +266,18 @@ for S in redpen-webhook-secret redpen-private-key redpen-dashboard-token; do
   gcloud secrets delete "$S" --quiet
 done
 gcloud artifacts repositories delete cloud-run-source-deploy --location "$REGION" --quiet
+gcloud storage rm --recursive "gs://run-sources-${PROJECT_ID}-${REGION}"
+for ROLE in roles/aiplatform.user roles/datastore.user roles/secretmanager.secretAccessor; do
+  gcloud projects remove-iam-policy-binding "$PROJECT_ID" \
+    --member="serviceAccount:${SA}" --role="$ROLE" --condition=None
+done
+gcloud iam service-accounts delete "$SA" --quiet
+gcloud iam service-accounts delete "redpen-sandbox@${PROJECT_ID}.iam.gserviceaccount.com" --quiet
 ```
 
-Firestore's free tier covers redpen's small usage; to remove everything, delete the project:
-`gcloud projects delete "$PROJECT_ID"`. Also uninstall or delete the GitHub App.
+If the subnet refuses to delete, wait: Cloud Run can hold its addresses for an hour or two.
+If the project is shared with other apps, check that `cloud-run-source-deploy` and the
+`run-sources` bucket hold only redpen's files before deleting them.
+
+Firestore's free tier covers redpen's small usage. If the project holds nothing but redpen, you can
+remove everything by deleting it: `gcloud projects delete "$PROJECT_ID"`. Also uninstall or delete the GitHub App.

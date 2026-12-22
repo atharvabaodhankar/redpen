@@ -12,7 +12,7 @@ Accurate, low-noise comments. Under about ₹100 a month.
 5. **Chat in the PR**, and it remembers pushback.
 
 ## Stack
-- Model: Meta Muse Ember on Vertex AI (to confirm: exact model name and price in Model Garden)
+- Model: Meta Muse Ember 1.1 on Vertex AI (`muse-ember-1.1`, Preview, `global` location, Responses API only)
 - Agent: LangGraph, with LangChain for model calls and tools
 - Server: Python with FastAPI, on Cloud Run
 - GitHub App for webhooks and posting reviews
