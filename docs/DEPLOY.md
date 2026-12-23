@@ -153,6 +153,13 @@ address ending in `.a.run.app`; both reach the same service.
 If you put a custom domain in front, use it as `REDPEN_PUBLIC_URL`. The webhook can stay on
 the Cloud Run address.
 
+### Home page (optional)
+
+`site/` is a static home page for the custom domain, made for Vercel. It answers `/`, and
+`site/vercel.json` passes every other address on to Cloud Run, so visitors never wake redpen up.
+Put your own Cloud Run address in that file and the demo film at `site/home/demo.mp4` (it is not in
+git), then run `npx vercel deploy --prod` inside `site/`. A push to `main` does not publish it.
+
 ### Sign in with GitHub (optional)
 
 Until you do this, the dashboard asks for the `redpen-dashboard-token` password.

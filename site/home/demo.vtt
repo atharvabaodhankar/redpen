@@ -1,0 +1,130 @@
+WEBVTT
+
+1
+00:00:01.200 --> 00:00:03.041
+This line passed code review.
+
+2
+00:00:03.081 --> 00:00:06.798
+It also gives almost every
+order free shipping.
+
+3
+00:00:07.900 --> 00:00:12.458
+Meet redpen. The AI reviewer
+that doesn't just point at bugs.
+
+4
+00:00:12.498 --> 00:00:14.148
+It proves them.
+
+5
+00:00:15.000 --> 00:00:19.279
+Open a pull request, and redpen
+picks up its pen in seconds:
+
+6
+00:00:19.319 --> 00:00:21.531
+reading the diff, tracing the callers,
+
+7
+00:00:21.571 --> 00:00:23.291
+running the linters.
+
+8
+00:00:24.500 --> 00:00:26.736
+Less than a minute later, the verdict:
+
+9
+00:00:26.776 --> 00:00:28.558
+what changed, what it could break,
+
+10
+00:00:28.598 --> 00:00:30.841
+and exactly what to fix.
+
+11
+00:00:33.340 --> 00:00:34.577
+Here's the difference.
+
+12
+00:00:34.617 --> 00:00:37.271
+When redpen suspects a
+bug, it writes a test,
+
+13
+00:00:37.311 --> 00:00:39.140
+runs it in a locked-down sandbox,
+
+14
+00:00:39.180 --> 00:00:40.823
+and shows you the failure.
+
+15
+00:00:40.863 --> 00:00:43.164
+Not an opinion. Proof.
+
+16
+00:00:44.650 --> 00:00:46.793
+The fix is one click.
+
+17
+00:00:46.833 --> 00:00:49.858
+Push it, and redpen's check turns green,
+
+18
+00:00:49.898 --> 00:00:52.105
+right beside your CI.
+
+19
+00:00:52.900 --> 00:00:55.739
+Disagree? Say so in the thread.
+
+20
+00:00:55.779 --> 00:01:00.820
+If you're right, redpen keeps it
+as a rule for every review after.
+
+21
+00:01:01.250 --> 00:01:03.172
+And you stay in control.
+
+22
+00:01:03.212 --> 00:01:05.262
+Every review, every repository,
+
+23
+00:01:05.302 --> 00:01:07.561
+every rule, in one dashboard.
+
+24
+00:01:07.601 --> 00:01:09.349
+See what each review costs.
+
+25
+00:01:09.389 --> 00:01:10.881
+Cap the monthly budget.
+
+26
+00:01:10.921 --> 00:01:12.885
+Pause it all with one switch.
+
+27
+00:01:14.750 --> 00:01:16.649
+It runs on your own cloud.
+
+28
+00:01:16.689 --> 00:01:19.749
+Untrusted code never leaves the sandbox.
+
+29
+00:01:19.789 --> 00:01:20.921
+And this review?
+
+30
+00:01:20.961 --> 00:01:23.134
+It cost a fifth of a cent.
+
+31
+00:01:24.200 --> 00:01:27.011
+redpen. Code review, with proof.

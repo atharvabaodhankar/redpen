@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>redpen: code review, with proof</title>
+<meta name="description" content="redpen reviews GitHub pull requests. When it suspects a bug, it writes a test, runs it in a locked sandbox and shows you the failure. Open source.">
+<meta property="og:title" content="redpen: code review, with proof">
+<meta property="og:description" content="An open source pull request reviewer that writes a failing test for the bugs it finds.">
+<meta property="og:image" content="https://redpen.baodhankar.com/home/og.jpg">
+<meta property="og:url" content="https://redpen.baodhankar.com/">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#f4f2ed">
+<link rel="icon" href="/home/logo.svg">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=JetBrains+Mono:wght@400..700&amp;family=Schibsted+Grotesk:wght@400..800&amp;display=swap">
+<link rel="stylesheet" href="/home/home.css">
+<script src="/home/home.js" defer></script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="rp" viewBox="192 188 640 640"><mask id="slit"><path fill="#fff" d="M0 0H1024V1024H0Z"/><path stroke="#000" stroke-width="20" d="M240 713L470 478"/><circle cx="470" cy="478" r="32"/></mask><path fill="currentColor" mask="url(#slit)" d="M240 698L380 364Q480 335 561 263L681 380Q620 455 587 564L257 712Z"/><path fill="currentColor" stroke="currentColor" stroke-width="22" stroke-linejoin="round" d="M580 212L733 359L720 373L567 226Z"/><path fill="none" stroke="currentColor" stroke-width="24" stroke-linecap="round" d="M237 736C237 800 300 812 360 812C480 812 560 775 675 775C720 775 760 782 788 793"/></symbol>
+</svg>
+
+<header class="top">
+  <a class="brand" href="/"><svg><use href="#rp"/></svg>redpen</a>
+  <nav>
+    <a class="wide" href="https://github.com/atharvabaodhankar/redpen/blob/main/docs/EXAMPLE.md">Example review</a>
+    <a href="https://github.com/atharvabaodhankar/redpen">GitHub</a>
+    <a href="/dashboard">Dashboard</a>
+  </nav>
+</header>
+
+<main>
+<section class="hero">
+  <div class="say">
+    <h1>Code review, with <em id="word">proof.</em></h1>
+    <p>redpen reviews your GitHub pull requests. When it suspects a bug, it writes a test, runs it in a locked sandbox and shows you the failure.</p>
+  </div>
+
+  <div class="puzzle" id="puzzle">
+    <div class="sheet">
+      <div class="bar"><b>cart.py</b><span class="ok">2 approvals</span></div>
+      <pre class="code"><span class="row"><i>6</i><span><button data-no="The name is fine.">def shipping</button><button data-no="A list of items. Nothing wrong there.">(lines)</button>:</span></span><span class="row"><i>7</i><span><s class="tab"></s><button class="doc" data-no="The comment is right. The code doesn't do what it says.">"""Free for orders over 500 rupees, otherwise 49 rupees. In paise."""</button></span></span><span class="row last"><i>8</i><span><s class="tab"></s>return <button data-no="0 means free shipping. That part is right.">0</button> if <button data-no="The order total, in paise. That's a hint.">subtotal(lines)</button> <button data-no="So close. Look to the right.">&gt;</button> <button id="bug">500</button> else <button data-no="4900 paise is Rs 49. Correct.">4900</button></span></span></pre>
+    </div>
+    <p class="note" id="note" role="status">This passed review. Click the bug.</p>
+    <button class="peek" id="peek">Show me</button>
+  </div>
+</section>
+
+<section class="case" id="case">
+  <div class="steps">
+    <article data-step="1">
+      <h2>It writes a test.</h2>
+      <p>redpen thinks an order of Rs 10 ships free when it should pay Rs 49. So it writes that down as a test, using your own code.</p>
+    </article>
+    <article data-step="2">
+      <h2>It runs the test somewhere safe.</h2>
+      <p>Code in a pull request can't be trusted. The sandbox has no internet, no secrets and no cloud permissions, so there is nothing to steal and nowhere to send it.</p>
+    </article>
+    <article data-step="3">
+      <h2>The test fails. The bug is real.</h2>
+      <p>You get the comment with the failing test attached. If the test had passed, redpen would have been wrong, and you would never have heard about it.</p>
+    </article>
+    <article data-step="4">
+      <h2>Then it checks its own fix.</h2>
+      <p>The same test runs again with the suggested change applied. If it still fails, redpen doesn't offer you the change.</p>
+    </article>
+  </div>
+  <div class="stagebox">
+    <div class="stage" id="stage" data-step="4">
+      <div class="pane file">
+        <div class="bar"><b class="s-test">redpen_proofs/test_shipping_threshold.py</b><b class="s-fix">cart.py</b></div>
+        <pre class="s-test"><span><u>from</u> cart <u>import</u> shipping</span><span> </span><span><u>def</u> test_shipping_charged_below_500_rupees():</span><span>    <q># Rs 10.00 = 1000 paise</q></span><span>    <u>assert</u> shipping([(1000, 1)]) == 4900</span></pre>
+        <pre class="s-fix"><span class="del">-   return 0 if subtotal(lines) &gt; <mark>500</mark> else 4900</span><span class="add">+   return 0 if subtotal(lines) &gt; <mark>50000</mark> else 4900</span></pre>
+      </div>
+      <div class="pane term">
+        <div class="bar"><b>sandbox</b><ul><li>no internet</li><li>no secrets</li><li>no permissions</li></ul></div>
+        <pre class="s-fail"><span><u>$</u> pytest redpen_proofs/test_shipping_threshold.py</span><span> </span><span>&gt;   assert shipping([(1000, 1)]) == 4900</span><span class="err">E   assert 0 == 4900</span><span class="err">E    +  where 0 = shipping([(1000, 1)])</span><span> </span><span class="err">1 failed in 0.21s</span></pre>
+        <pre class="s-pass"><span><u>$</u> pytest redpen_proofs/test_shipping_threshold.py</span><span> </span><span>.                                      [100%]</span><span class="good">1 passed in 0.01s</span></pre>
+        <div class="stamp" aria-hidden="true"><b>PROVEN</b><small>by a failing test</small></div>
+        <svg class="tick" viewBox="0 0 220 150" aria-hidden="true"><path pathLength="1" d="M14 84C34 96 52 116 66 138C92 88 140 38 206 12"/></svg>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="film">
+  <h2>See a whole review in 90 seconds.</h2>
+  <div class="screen">
+    <video id="film" controls preload="none" playsinline poster="/home/poster.jpg">
+      <source src="/home/demo.mp4" type="video/mp4">
+      <track kind="captions" src="/home/demo.vtt" srclang="en" label="English">
+    </video>
+    <button id="play" aria-label="Play the demo with sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.5z"/></svg>Play with sound</button>
+  </div>
+</section>
+
+<section class="bill">
+  <div>
+    <h2>It cost a fifth of a cent.</h2>
+    <p>This is the real bill for reviewing that shipping bug in a test pull request. It took 51 seconds from start to finish.</p>
+    <p>You set a monthly budget for each account. When it runs out, redpen stops. One switch pauses everything.</p>
+  </div>
+  <div class="printer"><div class="receipt" id="receipt">
+    <p class="rc-logo"><svg><use href="#rp"/></svg>redpen</p>
+    <dl><dt>Must fix</dt><dd>1</dd><dt>Proven by a test</dt><dd>1</dd><dt>Tokens</dt><dd>17,316</dd><dt>Time</dt><dd>51 s</dd></dl>
+    <p class="total"><span>Total</span><b id="total">$0.002</b></p>
+  </div></div>
+</section>
+
+<section class="more">
+  <dl>
+    <div><dt>It reads past the diff</dt><dd>Before it judges a change, redpen finds every place that calls the changed function and reads the code around it.</dd></div>
+    <div><dt>You can argue with it</dt><dd>Reply in the thread. If you're right, redpen keeps your point as a rule for every later review in that repo.</dd></div>
+    <div><dt>It shows up in your checks</dt><dd>redpen sits beside your tests on the pull request, and stays red while something must be fixed.</dd></div>
+    <div><dt>It runs on your cloud</dt><dd>You host it in your own Google Cloud project and pick the model. There is no redpen company in the middle.</dd></div>
+  </dl>
+</section>
+</main>
+
+<footer class="end" id="end">
+  <svg class="big" viewBox="192 188 640 640" aria-hidden="true"><mask id="slit2"><path fill="#fff" d="M0 0H1024V1024H0Z"/><path stroke="#000" stroke-width="20" d="M240 713L470 478"/><circle cx="470" cy="478" r="32"/></mask><g class="nib"><path mask="url(#slit2)" d="M240 698L380 364Q480 335 561 263L681 380Q620 455 587 564L257 712Z"/><path stroke-width="22" stroke-linejoin="round" stroke="#fff" d="M580 212L733 359L720 373L567 226Z"/></g><path class="swoosh" pathLength="1" d="M237 736C237 800 300 812 360 812C480 812 560 775 675 775C720 775 760 782 788 793"/></svg>
+  <div>
+    <h2>Put it on your next pull request.</h2>
+    <p>redpen is open source under the MIT licence. The guide takes you from an empty Google Cloud project to your first review.</p>
+    <p class="go"><a class="cta" href="https://github.com/atharvabaodhankar/redpen/blob/main/docs/DEPLOY.md">Set it up</a><a href="https://github.com/atharvabaodhankar/redpen">Read the code</a></p>
+    <p class="fine">Made by <a href="https://github.com/atharvabaodhankar">Atharva Baodhankar</a>. Demo voice by <a href="https://elevenlabs.io">elevenlabs.io</a>.</p>
+  </div>
+</footer>
+</body>
+</html>

@@ -7,3 +7,6 @@ __pycache__/
 dist/
 .env
 *.pem
+
+# The demo film is not part of the code; it is deployed with the home page.
+site/home/demo.mp4

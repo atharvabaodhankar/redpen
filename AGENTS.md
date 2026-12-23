@@ -40,6 +40,7 @@ First-time setup: follow [docs/DEPLOY.md](docs/DEPLOY.md) top to bottom.
 | `src/redpen/web/views.py` | Turns stored reviews into the numbers and charts the pages show |
 | `src/redpen/web/templates/`, `static/` | Jinja pages, one stylesheet, one script. No build step |
 | `src/redpen/admin.py` | `redpen-admin` command |
+| `site/` | Public home page: static files on Vercel, published by hand (docs/DEPLOY.md, step 7) |
 | `tests/fakes.py` | Fake GitHub, fake model, payload builders |
 | `tests/scripted_model.py` | Chat model that replays scripted tool calls, for agent tests |
 
