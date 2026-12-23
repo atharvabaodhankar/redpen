@@ -150,6 +150,32 @@ gcloud run services update "$SERVICE" --region "$REGION" --update-env-vars "REDP
 In the GitHub App settings check that **Webhook URL** is `${URL}/webhook`. `gcloud` may show a second
 address ending in `.a.run.app`; both reach the same service.
 
+If you put a custom domain in front, use it as `REDPEN_PUBLIC_URL`. The webhook can stay on
+the Cloud Run address.
+
+### Sign in with GitHub (optional)
+
+Until you do this, the dashboard asks for the `redpen-dashboard-token` password.
+
+1. In the GitHub App settings, set **Callback URL** to `<public URL>/login/github/done`.
+2. **Generate a new client secret** there, and store it:
+
+```bash
+gcloud secrets create redpen-github-client-secret --data-file=-   # paste it, then Ctrl+D twice
+gcloud run services update "$SERVICE" --region "$REGION" \
+  --update-env-vars "^;^REDPEN_GITHUB_CLIENT_ID=<client id>;REDPEN_DASHBOARD_USERS=<you>,<friend>" \
+  --update-secrets "REDPEN_GITHUB_CLIENT_SECRET=redpen-github-client-secret:latest"
+```
+
+Everyone in `REDPEN_DASHBOARD_USERS` can see and change everything. If one of them renames
+their GitHub account, update the list, because someone else could take the old name.
+
+Once GitHub sign-in works, you can turn the password off:
+
+```bash
+gcloud run services update "$SERVICE" --region "$REGION" --remove-secrets REDPEN_DASHBOARD_TOKEN
+```
+
 ## 8. Proof sandbox (where redpen runs its bug-proving tests)
 
 PR code is untrusted, so proof tests run in a second Cloud Run service built from the
@@ -211,7 +237,7 @@ Other commands: `allow <friend>`, `disallow <owner>`, `cap <owner> <usd>`,
 
 ## 10. Check it works
 
-Dashboard: open `${URL}/dashboard` and sign in with the password from
+Dashboard: open `${URL}/dashboard` and sign in with GitHub, or with the password from
 `gcloud secrets versions access latest --secret redpen-dashboard-token`.
 
 ```bash
@@ -268,7 +294,7 @@ gcloud run services delete "$SERVICE" --region "$REGION" --quiet
 gcloud run services delete redpen-sandbox --region "$REGION" --quiet
 gcloud compute networks subnets delete redpen-sandbox-subnet --region "$REGION" --quiet
 gcloud compute networks delete redpen-sandbox-net --quiet
-for S in redpen-webhook-secret redpen-private-key redpen-dashboard-token; do
+for S in redpen-webhook-secret redpen-private-key redpen-dashboard-token redpen-github-client-secret; do
   gcloud secrets delete "$S" --quiet
 done
 gcloud artifacts repositories delete cloud-run-source-deploy --location "$REGION" --quiet

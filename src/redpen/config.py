@@ -35,8 +35,19 @@ class Settings(BaseSettings):
     # Public URL of this service, used for the animated review card. Empty: no card.
     public_url: str = ""
 
-    # Dashboard
+    # Dashboard: sign in with GitHub (needs all three, and public_url), a password, or both.
+    # With neither set, the dashboard is off.
+    github_client_id: str = ""
+    github_client_secret: SecretStr = SecretStr("")
+    dashboard_users: str = ""  # GitHub usernames that may sign in, separated by commas
     dashboard_token: SecretStr = SecretStr("")
+
+    @property
+    def people(self) -> set[str]:
+        """Who may sign in with GitHub. Empty when GitHub sign-in is not set up."""
+        if not (self.github_client_id and self.github_client_secret and self.public_url):
+            return set()
+        return {name.strip().lower() for name in self.dashboard_users.split(",") if name.strip()}
 
 
 @lru_cache

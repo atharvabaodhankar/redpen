@@ -1,19 +1,20 @@
 """The dashboard: signing in, the pages, and the actions behind their buttons.
 
-Every page needs the dashboard password. Every change must also come from our own page,
-because browsers send cookies along with forms on other people's sites.
+Every page needs a listed GitHub account or the dashboard password. Every change must also
+come from our own page, because browsers send cookies along with forms on other people's sites.
 """
 
 import hashlib
 import hmac
 import logging
 import re
+import secrets
 import time
 from collections.abc import Awaitable, Callable
 from datetime import UTC, timedelta, timezone, tzinfo
 from pathlib import Path
 from typing import Annotated
-from urllib.parse import parse_qs, quote, unquote, urlsplit
+from urllib.parse import parse_qs, quote, unquote, urlencode, urlsplit
 
 import httpx
 from fastapi import APIRouter, BackgroundTasks, Depends, FastAPI, HTTPException, Request
@@ -23,6 +24,8 @@ from jinja2 import Environment, PackageLoader
 
 from redpen import __version__
 from redpen.bot import Bot
+from redpen.config import Settings
+from redpen.github.auth import who_signed_in
 from redpen.llm import EFFORTS, MODELS
 from redpen.repo_config import POST, WHEN, dashboard_config
 from redpen.store import MAX_MEMORIES
@@ -59,32 +62,39 @@ router = APIRouter(include_in_schema=False)
 # ---- signing in ----
 
 
-def _signature(password: str, expires: str) -> str:
-    return hmac.new(password.encode(), f"session:{expires}".encode(), "sha256").hexdigest()
+def _signature(settings: Settings, user: str, expires: str) -> str:
+    """Signed with the secret behind each way in, so changing that secret signs its users out."""
+    secret = settings.github_client_secret if user else settings.dashboard_token
+    if not (key := secret.get_secret_value()):  # an empty key would let anyone sign a cookie
+        return ""
+    return hmac.new(key.encode(), f"session:{user}:{expires}".encode(), "sha256").hexdigest()
 
 
-def new_session(password: str) -> str:
-    """A cookie signed with the password, so changing the password signs everyone out."""
+def new_session(settings: Settings, user: str = "") -> str:
+    """A session cookie for a GitHub user, or for whoever knows the password if user is empty."""
     expires = str(int(time.time()) + SESSION_SECONDS)
-    return f"{expires}.{_signature(password, expires)}"
+    return f"{user}.{expires}.{_signature(settings, user, expires)}"
 
 
-def valid_session(cookie: str, password: str) -> bool:
-    expires, _, signature = cookie.partition(".")
-    good = hmac.compare_digest(signature.encode(), _signature(password, expires).encode())
-    return good and int(expires) > time.time()
+def valid_session(cookie: str, settings: Settings) -> bool:
+    user, _, rest = cookie.partition(".")
+    expires, _, signature = rest.partition(".")
+    good = _signature(settings, user, expires)
+    if not good or not hmac.compare_digest(signature.encode(), good.encode()):
+        return False
+    # Checked on every request, so taking someone off the list signs them out.
+    return int(expires) > time.time() and (not user or user in settings.people)
 
 
 def dashboard_bot(request: Request) -> Bot:
     bot: Bot = request.app.state.bot
-    if not bot.settings.dashboard_token.get_secret_value():
+    if not (bot.settings.dashboard_token.get_secret_value() or bot.settings.people):
         raise HTTPException(404)
     return bot
 
 
 def signed_in(request: Request, bot: Annotated[Bot, Depends(dashboard_bot)]) -> Bot:
-    password = bot.settings.dashboard_token.get_secret_value()
-    if not valid_session(request.cookies.get("session", ""), password):
+    if not valid_session(request.cookies.get("session", ""), bot.settings):
         raise HTTPException(303, headers={"Location": "/login"})
     return bot
 
@@ -117,26 +127,96 @@ def home(bot: Annotated[Bot, Depends(dashboard_bot)]) -> RedirectResponse:
     return RedirectResponse("/dashboard", 303)
 
 
+def door(request: Request, bot: Bot, status: int = 200, problem: str = "") -> HTMLResponse:
+    # The full address, because GitHub sends people back to public_url and cookies stay per site.
+    github = f"{bot.settings.public_url}/login/github" if bot.settings.people else ""
+    password = bool(bot.settings.dashboard_token.get_secret_value())
+    return html(request, "login.html", status, github=github, password=password, problem=problem)
+
+
+def let_in(settings: Settings, user: str = "") -> RedirectResponse:
+    response = RedirectResponse("/dashboard", 303)
+    response.set_cookie(
+        "session",
+        new_session(settings, user),
+        max_age=SESSION_SECONDS,
+        secure=True,
+        httponly=True,
+        samesite="lax",
+    )
+    return response
+
+
 @router.get("/login")
 def login_page(request: Request, bot: Annotated[Bot, Depends(dashboard_bot)]) -> HTMLResponse:
-    return html(request, "login.html")
+    return door(request, bot)
 
 
 @router.post("/login", dependencies=[Depends(same_origin)])
 async def login(request: Request, bot: Annotated[Bot, Depends(dashboard_bot)]) -> Response:
     password = bot.settings.dashboard_token.get_secret_value()
     given = (await form_of(request)).get("password", "")
-    if not hmac.compare_digest(given.encode(), password.encode()):
-        return html(request, "login.html", 401, wrong=True)
-    response = RedirectResponse("/dashboard", 303)
+    if not password or not hmac.compare_digest(given.encode(), password.encode()):
+        problem = "That password is not right. Check for a missing character and try again."
+        return door(request, bot, 401, problem)
+    return let_in(bot.settings)
+
+
+@router.get("/login/github")
+def ask_github(bot: Annotated[Bot, Depends(dashboard_bot)]) -> RedirectResponse:
+    if not bot.settings.people:
+        raise HTTPException(404)
+    state = secrets.token_urlsafe(24)
+    asked = {
+        "client_id": bot.settings.github_client_id,
+        "redirect_uri": f"{bot.settings.public_url}/login/github/done",
+        "state": state,
+    }
+    response = RedirectResponse(f"https://github.com/login/oauth/authorize?{urlencode(asked)}", 303)
+    # Proves the answer belongs to a sign-in this browser started.
     response.set_cookie(
-        "session",
-        new_session(password),
-        max_age=SESSION_SECONDS,
+        "state",
+        state,
+        max_age=600,
+        path="/login/github",
         secure=True,
         httponly=True,
         samesite="lax",
     )
+    return response
+
+
+@router.get("/login/github/done")
+async def github_answer(
+    request: Request,
+    bot: Annotated[Bot, Depends(dashboard_bot)],
+    code: str = "",
+    state: str = "",
+) -> Response:
+    if not bot.settings.people:
+        raise HTTPException(404)
+    started = request.cookies.get("state", "")
+    if not code or not started or not hmac.compare_digest(state.encode(), started.encode()):
+        return door(request, bot, 400, "That sign-in was cancelled or took too long. Try again.")
+    try:
+        user = await who_signed_in(
+            bot.http,
+            bot.settings.github_api_url,
+            client_id=bot.settings.github_client_id,
+            client_secret=bot.settings.github_client_secret.get_secret_value(),
+            code=code,
+            redirect_uri=f"{bot.settings.public_url}/login/github/done",
+        )
+    except httpx.HTTPError as e:
+        log.warning("GitHub sign-in failed: %r", e)
+        user = ""
+    if not user:
+        return door(request, bot, 502, "GitHub did not confirm who you are. Try again.")
+    if user.lower() not in bot.settings.people:
+        log.warning("refused dashboard sign-in by %s", user)
+        return door(request, bot, 403, f"{user} may not open this dashboard. Ask its owner.")
+    response = let_in(bot.settings, user.lower())
+    response.delete_cookie("state", path="/login/github")
     return response
 
 
@@ -387,6 +467,8 @@ async def settings_page(request: Request, bot: SignedIn) -> HTMLResponse:
         accounts=await accounts(bot, config),
         sandbox=bot.sandbox is not None,
         site=bot.settings.public_url,
+        people=sorted(bot.settings.people)
+        + ["anyone with the password"] * bool(bot.settings.dashboard_token.get_secret_value()),
         prefix=bot.settings.command_prefix,
     )
 

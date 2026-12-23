@@ -1,10 +1,14 @@
 import re
 import time
 from datetime import UTC, datetime
+from urllib.parse import parse_qs, urlsplit
 
+import httpx
 import pytest
+import respx
 from fastapi.testclient import TestClient
 
+from redpen.config import Settings
 from redpen.llm import MODELS
 from redpen.main import create_app
 from redpen.schema import Review
@@ -16,13 +20,20 @@ from tests.test_review_flow import DIFF
 
 PASSWORD = "t0ken"
 HERE = {"origin": "https://testserver"}
+GITHUB = {
+    "github_client_id": "Iv1",
+    "github_client_secret": "shh",
+    "dashboard_users": "Alice, bob",
+    "public_url": "https://testserver",
+}
 
 
 def client_for(store=None, signed_in=True, **bot_args):
-    bot = FakeBot(store=store, dashboard_token=PASSWORD, **bot_args)
+    bot = FakeBot(store=store, **{"dashboard_token": PASSWORD} | bot_args)
+    bot.http = httpx.AsyncClient()
     client = TestClient(create_app(bot), base_url="https://testserver")
     if signed_in:
-        client.cookies.set("session", new_session(PASSWORD))
+        client.cookies.set("session", new_session(bot.settings))
     return client
 
 
@@ -90,14 +101,60 @@ async def test_signing_in():
         assert client.get("/dashboard").url.path == "/login"
 
 
+def github_sign_in(client, login="alice", token="gho_1"):
+    """Press the button, then come back from GitHub as this user."""
+    asked = client.get("/login/github", follow_redirects=False).headers["location"]
+    query = parse_qs(urlsplit(asked).query)
+    assert query["redirect_uri"] == ["https://testserver/login/github/done"]
+    with respx.mock:
+        answer = {"access_token": token} if token else {"error": "bad_verification_code"}
+        respx.post("https://github.com/login/oauth/access_token").respond(json=answer)
+        respx.get("https://api.github.com/user").respond(json={"login": login})
+        back = f"/login/github/done?code=c&state={query['state'][0]}"
+        return client.get(back, follow_redirects=False)
+
+
+async def test_signing_in_with_github():
+    with client_for(signed_in=False, dashboard_token="", **GITHUB) as client:
+        assert "Sign in with GitHub" in client.get("/login").text
+        assert github_sign_in(client, "ALICE").headers["location"] == "/dashboard"
+        assert client.get("/dashboard").url.path == "/dashboard"
+        assert "alice, bob" in client.get("/dashboard/settings").text
+
+
+@pytest.mark.parametrize(("login", "token", "status"), [("mallory", "gho_1", 403), ("", "", 502)])
+async def test_github_sign_in_refuses(login, token, status):
+    with client_for(signed_in=False, **GITHUB) as client:
+        assert github_sign_in(client, login, token).status_code == status
+        # An answer this browser did not ask for: someone else's code, or a replayed link.
+        for query in ["", "?code=c&state=", "?code=c&state=forged"]:
+            assert client.get(f"/login/github/done{query}").status_code == 400
+        assert client.get("/dashboard").url.path == "/login"
+
+
+async def test_an_empty_password_never_signs_in():
+    with client_for(signed_in=False, dashboard_token="", **GITHUB) as client:
+        assert client.post("/login", data={"password": ""}, headers=HERE).status_code == 401
+        assert 'type="password"' not in client.get("/login").text
+
+
 def test_session_is_signed_and_expires(monkeypatch):
-    cookie = new_session(PASSWORD)
-    assert valid_session(cookie, PASSWORD)
-    assert not valid_session(cookie, "new password")
-    assert not valid_session("9999999999." + cookie.split(".")[1], PASSWORD)
-    assert not valid_session("", PASSWORD) and not valid_session("é.é", PASSWORD)
+    ours = Settings(dashboard_token=PASSWORD, **GITHUB)
+    for user in ["", "alice"]:
+        cookie = new_session(ours, user)
+        name, expires, signature = cookie.split(".")
+        assert valid_session(cookie, ours)
+        assert not valid_session(f"{name}.9999999999.{signature}", ours)
+        assert not valid_session(f"bob.{expires}.{signature}", ours)
+    changed = {"dashboard_token": "new password", "github_client_secret": "new"}
+    for other in [Settings(**{**GITHUB, **changed}), Settings()]:  # Settings(): both keys empty
+        assert not valid_session(new_session(ours), other)
+        assert not valid_session(new_session(ours, "alice"), other)
+        assert not valid_session(new_session(Settings(), "alice"), other)
+    assert not valid_session(new_session(ours, "mallory"), ours)  # taken off the list
+    assert not valid_session("", ours) and not valid_session("é.é.é", ours)
     monkeypatch.setattr(time, "time", lambda: 9_999_999_999)
-    assert not valid_session(cookie, PASSWORD)
+    assert not valid_session(cookie, ours)
 
 
 async def test_dashboard_is_off_without_a_password():

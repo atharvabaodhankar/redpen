@@ -60,6 +60,7 @@
   <dl class="facts settings">
     <div><dt>Version</dt><dd>{{ version }}</dd></div>
     <div><dt>Address</dt><dd>{{ site or "Not set" }}</dd></div>
+    <div><dt>Who can sign in</dt><dd>{{ people|join(", ") }}</dd></div>
     <div><dt>Bug-proof sandbox</dt><dd>{{ "Connected" if sandbox else "Off" }}</dd></div>
     <div><dt>Commands in a pull request</dt><dd class="cmds">{% for c in ["review", "pause", "resume", "remember"] %}<code>{{ prefix }} {{ c }}</code>{% endfor %}</dd></div>
     <div><dt>This browser</dt><dd><form method="post" action="/logout"><button class="btn small">{{ icon("leave") }}Sign out</button></form></dd></div>

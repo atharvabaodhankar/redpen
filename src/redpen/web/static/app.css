@@ -396,7 +396,11 @@ dialog::backdrop { background: light-dark(#17171a59, #000000a6); }
 .art .nib { animation: settle .8s var(--ease) backwards; }
 @keyframes settle { from { opacity: 0; transform: translate(40px, -40px); } }
 .door main { display: grid; place-items: center; padding: 32px; }
-.door form { display: grid; gap: 18px; width: min(340px, 100%); }
+.ways, .door form { display: grid; gap: 18px; }
+.ways { width: min(340px, 100%); }
+.octo { width: 19px; height: 19px; fill: currentColor; }
+.or { display: flex; align-items: center; gap: 12px; color: var(--soft); font-size: 13px; }
+.or::before, .or::after { content: ""; flex: 1; height: 1px; background: var(--edge); }
 .door h1 { margin-bottom: 6px; font-size: 28px; }
 .door .field > b { margin-bottom: 7px; }
 .door input, .door .btn { height: 44px; font-size: 16px; }

@@ -13,6 +13,23 @@ def app_jwt(app_id: str, private_key_pem: str, now: int | None = None) -> str:
     return jwt.encode(payload, private_key_pem, algorithm="RS256")
 
 
+async def who_signed_in(http: httpx.AsyncClient, api_url: str, **grant: str) -> str:
+    """Swap the one-time code from GitHub's sign-in page for a username. "" if GitHub refuses it.
+
+    The user's token is used once, here, and never stored."""
+    accept = {"Accept": "application/json"}
+    url = "https://github.com/login/oauth/access_token"
+    resp = await http.post(url, data=grant, headers=accept)
+    resp.raise_for_status()
+    token = resp.json().get("access_token")
+    if not token:
+        return ""
+    bearer = accept | {"Authorization": f"Bearer {token}"}
+    me = await http.get(f"{api_url.rstrip('/')}/user", headers=bearer)
+    me.raise_for_status()
+    return me.json()["login"]
+
+
 @dataclass
 class _CachedToken:
     token: str

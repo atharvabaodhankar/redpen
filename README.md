@@ -50,7 +50,7 @@ instructions.
 
 ## Dashboard
 
-`/dashboard`, behind a password, is where you run redpen:
+`/dashboard`, behind a GitHub sign-in or a password, is where you run redpen:
 
 - **Overview**: what it found, what it proved, what it cost, and what needs you now.
 - **Reviews**: every review with its findings. Paste a pull request link to start one.
