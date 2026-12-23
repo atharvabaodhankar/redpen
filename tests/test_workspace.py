@@ -2,7 +2,7 @@ import os
 
 import pytest
 
-from redpen.workspace import Workspace
+from redpen.workspace import Edit, Workspace
 from tests.helpers import make_tarball
 
 
@@ -42,3 +42,11 @@ def test_refuses_archives_that_unpack_too_big(monkeypatch):
     monkeypatch.setattr(w, "MAX_UNPACKED_BYTES", 10)
     with pytest.raises(w.TooLarge):
         Workspace(make_tarball({"zeros.bin": "0" * 11}))
+
+
+def test_edit_replaces_lines_like_a_github_suggestion():
+    with Workspace(make_tarball({"a.py": "one\ntwo\nthree\n"})) as ws:
+        ws.edit(Edit("a.py", 2, 3, "2\n2.5\n3\n"))
+        assert ws.resolve("a.py").read_text() == "one\n2\n2.5\n3\n"
+        with pytest.raises(ValueError, match="no lines"):
+            ws.edit(Edit("a.py", 4, 9, "x"))

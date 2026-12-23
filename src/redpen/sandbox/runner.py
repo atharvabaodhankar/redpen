@@ -14,6 +14,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
+from redpen.workspace import Edit, Workspace
+
 Verdict = Literal["proven", "not_reproduced", "inconclusive"]
 TIMEOUT_S = 60
 MAX_OUTPUT = 4000
@@ -35,7 +37,19 @@ class RunResult:
     output: str
 
 
-def run_test(root: Path, test_path: str, test_code: str) -> RunResult:
+def prove(tarball: bytes, test_path: str, test_code: str, fix: Edit | None = None) -> RunResult:
+    """Run the test on a fresh checkout. With a fix, "proven" means the bug is still there."""
+    with Workspace(tarball) as ws:
+        if fix is not None:
+            try:
+                ws.edit(fix)
+            except (ValueError, OSError) as e:
+                return RunResult("inconclusive", f"could not apply the fix: {e}")
+        return run_test(ws.root, test_path, test_code, ran_before=fix is not None)
+
+
+def run_test(root: Path, test_path: str, test_code: str, ran_before: bool = False) -> RunResult:
+    """ran_before: this test ran without the fix, so if it cannot run now, the fix broke it."""
     suffix = Path(test_path).suffix
     if suffix not in RUNNERS:
         return RunResult("inconclusive", f"unsupported test file type: {suffix}")
@@ -73,4 +87,5 @@ def run_test(root: Path, test_path: str, test_code: str) -> RunResult:
     output = out[-MAX_OUTPUT:]
     if proc.returncode == 0:
         return RunResult("not_reproduced", output)
-    return RunResult("inconclusive" if INCONCLUSIVE.search(output) else "proven", output)
+    could_not_run = not ran_before and INCONCLUSIVE.search(output)
+    return RunResult("inconclusive" if could_not_run else "proven", output)

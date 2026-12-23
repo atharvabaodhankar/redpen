@@ -1,6 +1,7 @@
 from urllib.parse import urlencode
 
 from redpen.diff import FileDiff
+from redpen.sandbox.client import Proof
 from redpen.schema import Finding, Review
 
 MIN_CONFIDENCE = 0.6  # below this a finding is noise, not signal
@@ -13,14 +14,26 @@ BADGE = {
 ORDER = {"must_fix": 0, "should_fix": 1, "nice_to_have": 2}
 
 
-def proof_of(f: Finding, proofs: dict) -> tuple[str, object] | None:
+def proof_of(f: Finding, proofs: dict) -> Proof | None:
     """The sandbox run backing a finding, judged by what really ran, not by the model's claim."""
     return proofs.get(f.proof_test_path) if f.proof_test_path else None
 
 
 def is_proven(f: Finding, proofs: dict) -> bool:
     p = proof_of(f, proofs)
-    return p is not None and p[1].verdict == "proven"
+    return p is not None and p.result.verdict == "proven"
+
+
+def fix_works(f: Finding, proofs: dict) -> bool | None:
+    """Whether the test passed with the suggestion applied. None: not tried, or no clear answer."""
+    p = proof_of(f, proofs)
+    if p is None or p.with_fix is None:
+        return None
+    return {"not_reproduced": True, "proven": False}.get(p.with_fix.verdict)
+
+
+def label(severity: str, proven: bool, fix_tested: bool) -> str:
+    return BADGE[severity] + ", proven" * proven + ", fix tested" * fix_tested
 
 
 def keep(review: Review, proofs: dict | None = None, least: str = "nice_to_have") -> list[Finding]:
@@ -30,7 +43,7 @@ def keep(review: Review, proofs: dict | None = None, least: str = "nice_to_have"
     kept = []
     for f in review.findings:
         p = proof_of(f, proofs)
-        if p is not None and p[1].verdict == "not_reproduced":
+        if p is not None and p.result.verdict == "not_reproduced":
             continue
         if ORDER[f.severity] > ORDER[least]:
             continue
@@ -111,7 +124,7 @@ def check_result(done: dict, fail: bool) -> tuple[str, str, str]:
     if found:
         text.append(
             "\n".join(
-                f"- **{f['title']}.** {BADGE[f['severity']]}{', proven' * f['proven']}. "
+                f"- **{f['title']}.** {label(f['severity'], f['proven'], f['fix_tested'])}. "
                 f"`{f['path']}:{f['line']}`"
                 for f in found
             )
@@ -129,22 +142,31 @@ def fence(text: str, lang: str = "") -> str:
 
 def comment_body(f: Finding, proofs: dict | None = None) -> str:
     proofs = proofs or {}
-    proven = is_proven(f, proofs)
-    tag = ", proven" if proven else ""
+    proven, works = is_proven(f, proofs), fix_works(f, proofs)
     body = (
-        f"**{BADGE[f.severity]}{tag} · {f.title}**\n\n"
+        f"**{label(f.severity, proven, works is True)} · {f.title}**\n\n"
         f"**Problem:** {f.problem}\n\n**Fix:** {f.fix}\n\n**If we skip it:** {f.if_skipped}"
     )
-    if f.suggestion is not None:
+    if works is False:
+        body += (
+            "\n\nI had an exact change to suggest, but the test below still failed with it, "
+            "so I left it out."
+        )
+    elif f.suggestion is not None:
         body += "\n\n" + fence(f.suggestion, "suggestion")
+        if works:
+            body += "\n\nI tested this change: the test below fails now, and passes with it."
     if proven:
-        code, result = proofs[f.proof_test_path]
+        proof = proofs[f.proof_test_path]
         lang = "python" if f.proof_test_path.endswith(".py") else "js"
         body += (
             "\n\n<details><summary>Proof: a test that fails while this bug "
-            f"exists</summary>\n\n`{f.proof_test_path}`\n\n{fence(code, lang)}\n\n"
-            f"Output:\n\n{fence(result.output[-1200:])}\n\n</details>"
+            f"exists</summary>\n\n`{f.proof_test_path}`\n\n{fence(proof.code, lang)}\n\n"
+            f"Output:\n\n{fence(proof.result.output[-1200:])}\n\n"
         )
+        if works:
+            body += f"Output with the change:\n\n{fence(proof.with_fix.output[-400:])}\n\n"
+        body += "</details>"
     return body
 
 
@@ -198,12 +220,15 @@ def summary_body(
     if findings:
         out.append("### Findings\n")
         for i, f in enumerate(findings, 1):
-            tag = ", proven" if is_proven(f, proofs) else ""
-            out.append(f"{i}. **{f.title}.** {BADGE[f.severity]}{tag}. `{f.path}:{f.line}`")
+            kind = label(f.severity, is_proven(f, proofs), fix_works(f, proofs) is True)
+            out.append(f"{i}. **{f.title}.** {kind}. `{f.path}:{f.line}`")
         if proven:
+            tested = any(fix_works(f, proofs) for f in findings)
             out.append(
                 "\nProven means I wrote a test for the finding, ran it in an isolated sandbox, "
                 "and the test failed."
+                + " Fix tested means the same test passed with my suggested change."
+                * tested
             )
         out.append("")
     else:

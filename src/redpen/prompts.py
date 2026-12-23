@@ -32,6 +32,8 @@ call the code the way its callers do, and assert the correct behaviour, so the t
 while the bug exists. Put that test_path in the finding's proof_test_path. If the test \
 passes, the bug is not real: drop the finding. If it is inconclusive (for example a \
 missing package), keep the finding only if you are still sure, without proof_test_path.
+Your suggestion is then tested too: the same test runs again with only those lines replaced, \
+and a suggestion that still fails is not shown. So give one that fixes the bug on its own.
 """
 
 

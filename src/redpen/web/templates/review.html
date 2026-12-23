@@ -28,7 +28,7 @@
       <li>
         {{ mark(f.severity) }}
         <div>
-          <p class="tags"><span class="{{ f.severity }}">{{ severity[f.severity] }}</span>{% if f.proven %}<span class="proven">Proven by a failing test</span>{% endif %}</p>
+          <p class="tags"><span class="{{ f.severity }}">{{ severity[f.severity] }}</span>{% if f.proven %}<span class="proven">Proven by a failing test</span>{% endif %}{% if f.fix_tested %}<span class="proven">Fix tested</span>{% endif %}</p>
           <h3>{{ f.title|code }}</h3>
           <a class="where" href="https://github.com/{{ r.repo }}/blob/{{ r.sha }}/{{ f.path }}#L{{ f.line }}">{{ f.path }}:{{ f.line }}</a>
           <p>{{ f.problem|code }}</p>

@@ -5,7 +5,7 @@ An AI pull request reviewer on Google Cloud, for my repos and a few friends'.
 Accurate, low-noise comments. Under about ₹100 a month.
 
 ## What makes it different
-1. **Proven comments.** The agent writes a test for a suspected bug, runs it in a sandbox, and only comments if it fails.
+1. **Proven comments.** The agent writes a test for a suspected bug, runs it in a sandbox, and only comments if it fails. The same test then runs with the suggested change applied, and a change that still fails is not offered.
 2. **Learns** from past PR comments and team habits.
 3. **Risk notes** on what a PR could break.
 4. **One-click fixes** using GitHub suggested changes.

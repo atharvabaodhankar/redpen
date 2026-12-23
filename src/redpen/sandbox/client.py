@@ -1,13 +1,23 @@
 import asyncio
 import base64
 import logging
+from dataclasses import asdict, dataclass
 
 import httpx
 
 from redpen.sandbox.runner import RunResult
-from redpen.workspace import Workspace
+from redpen.workspace import Edit
 
 log = logging.getLogger(__name__)
+
+
+@dataclass
+class Proof:
+    """A test redpen wrote, what it did on the PR's code, and what it did with the fix applied."""
+
+    code: str
+    result: RunResult
+    with_fix: RunResult | None = None
 
 
 class RemoteSandbox:
@@ -24,7 +34,9 @@ class RemoteSandbox:
         request = google.auth.transport.requests.Request()
         return await asyncio.to_thread(google.oauth2.id_token.fetch_id_token, request, self.url)
 
-    async def prove(self, tarball: bytes, test_path: str, test_code: str) -> RunResult:
+    async def prove(
+        self, tarball: bytes, test_path: str, test_code: str, fix: Edit | None = None
+    ) -> RunResult:
         try:
             resp = await self.http.post(
                 f"{self.url}/run",
@@ -33,6 +45,7 @@ class RemoteSandbox:
                     "tarball_b64": base64.b64encode(tarball).decode(),
                     "test_path": test_path,
                     "test_code": test_code,
+                    "fix": asdict(fix) if fix else None,
                 },
                 timeout=180,
             )
@@ -47,14 +60,12 @@ class RemoteSandbox:
 class LocalSandbox:
     """Runs proofs in this process. NOT isolated: local development only."""
 
-    async def prove(self, tarball: bytes, test_path: str, test_code: str) -> RunResult:
-        from redpen.sandbox.runner import run_test
+    async def prove(
+        self, tarball: bytes, test_path: str, test_code: str, fix: Edit | None = None
+    ) -> RunResult:
+        from redpen.sandbox.runner import prove
 
-        def go():
-            with Workspace(tarball) as ws:
-                return run_test(ws.root, test_path, test_code)
-
-        return await asyncio.to_thread(go)
+        return await asyncio.to_thread(prove, tarball, test_path, test_code, fix)
 
 
 def make_sandbox(setting: str, http: httpx.AsyncClient):

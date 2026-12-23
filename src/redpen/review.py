@@ -1,4 +1,5 @@
 import logging
+from collections import Counter
 from typing import Any
 
 import httpx
@@ -13,6 +14,7 @@ from redpen.prompts import SYSTEM, user_prompt
 from redpen.render import (
     check_result,
     failed_body,
+    fix_works,
     inline_comments,
     is_proven,
     keep,
@@ -23,7 +25,7 @@ from redpen.render import (
 from redpen.repo_config import RepoConfig
 from redpen.schema import Finding, Review
 from redpen.tools import make_tools
-from redpen.workspace import TooLarge, Workspace
+from redpen.workspace import Edit, TooLarge, Workspace
 
 log = logging.getLogger(__name__)
 
@@ -36,7 +38,7 @@ def record(
     """What the dashboard keeps about a finished review."""
     found = [
         f.model_dump(include={"path", "line", "severity", "title", "problem", "fix"})
-        | {"proven": is_proven(f, proofs)}
+        | {"proven": is_proven(f, proofs), "fix_tested": fix_works(f, proofs) is True}
         for f in findings
     ]
     return {
@@ -161,11 +163,24 @@ async def review_pull_request(
     return done
 
 
+async def try_fixes(sandbox, tarball: bytes, findings: list[Finding], proofs: dict) -> None:
+    """Run each proof again with the suggested change applied. No model calls."""
+    backs = Counter(f.proof_test_path for f in findings)
+    for f in findings:
+        # A test that backs two findings needs both fixes, so it cannot judge one alone.
+        if f.suggestion is None or not is_proven(f, proofs) or backs[f.proof_test_path] > 1:
+            continue
+        proof = proofs[f.proof_test_path]
+        fix = Edit(f.path, f.line, f.end_line or f.line, f.suggestion)
+        proof.with_fix = await sandbox.prove(tarball, f.proof_test_path, proof.code, fix)
+
+
 async def _review(
     gh, model, repo, pr, files, note, cfg, card_base, sandbox, callbacks, prefix, still_open
 ) -> dict:
     """Review the files, post inline comments, then turn comment `note` into the summary."""
     proofs: dict = {}
+    tarball = b""
     try:
         tarball = await gh.tarball(repo, pr["head"]["sha"])
         with Workspace(tarball) as ws:
@@ -176,6 +191,7 @@ async def _review(
         log.warning("agent review unavailable for %s (%r), using the diff only", repo, e)
         review = await run_review(model, pr, files, cfg.instructions, callbacks)
     findings = keep(review, proofs, cfg.post)
+    await try_fixes(sandbox, tarball, findings, proofs)
     still_open = [  # unless this review found it again
         old
         for old in still_open

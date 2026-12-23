@@ -5,6 +5,7 @@ import re
 from langchain_core.tools import tool
 
 from redpen.code_index import SKIP_DIRS, find_callers
+from redpen.sandbox.client import Proof
 from redpen.workspace import Workspace
 
 MAX_LINES = 400
@@ -78,7 +79,7 @@ def make_tools(ws: Workspace, sandbox=None, tarball: bytes = b"", proofs: dict |
         if len(proofs) >= MAX_PROOFS and test_path not in proofs:
             return f"limit reached: at most {MAX_PROOFS} proofs per review"
         result = await sandbox.prove(tarball, test_path, test_code)
-        proofs[test_path] = (test_code, result)
+        proofs[test_path] = Proof(test_code, result)
         return f"{result.verdict}\n{result.output[-1500:]}"
 
     return [*tools, prove_bug]

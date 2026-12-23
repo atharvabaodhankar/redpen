@@ -1,6 +1,7 @@
 import base64
 
 import httpx
+import pytest
 import respx
 from fastapi.testclient import TestClient
 
@@ -12,17 +13,26 @@ TARBALL = make_tarball({"app.py": "def avg(xs):\n    return sum(xs) / len(xs)\n"
 TEST = "from app import avg\n\ndef test_empty():\n    assert avg([]) == 0\n"
 
 
-def test_server_runs_proof():
+@pytest.mark.parametrize(
+    ("fix", "verdict"),
+    [
+        (None, "proven"),
+        ({"path": "app.py", "text": "    return sum(xs) / len(xs) if xs else 0"}, "not_reproduced"),
+        ({"path": "app.py", "text": "    return sum(xs) / len(xs)  # same bug"}, "proven"),
+        ({"path": "app.py", "text": "    return ((("}, "proven"),  # the fix broke the file
+        ({"path": "../../app.py", "text": "x"}, "inconclusive"),  # never leaves the checkout
+        ({"path": "app.py", "text": "x", "line": 9, "end_line": 9}, "inconclusive"),
+    ],
+)
+def test_server_runs_proof(fix, verdict):
+    body = {
+        "tarball_b64": base64.b64encode(TARBALL).decode(),
+        "test_path": "redpen_proof_test.py",
+        "test_code": TEST,
+        "fix": fix and {"line": 2, "end_line": 2} | fix,
+    }
     with TestClient(app) as client:
-        resp = client.post(
-            "/run",
-            json={
-                "tarball_b64": base64.b64encode(TARBALL).decode(),
-                "test_path": "redpen_proof_test.py",
-                "test_code": TEST,
-            },
-        )
-    assert resp.json()["verdict"] == "proven"
+        assert client.post("/run", json=body).json()["verdict"] == verdict
 
 
 async def test_local_sandbox_and_factory():

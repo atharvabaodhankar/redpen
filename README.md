@@ -26,6 +26,8 @@ done, the summary replaces that card in the same comment.
 - **Inline comments** labelled Must fix, Should fix or Nice to have. Fixes come as GitHub
   suggested changes, so the author can commit them from the comment.
 - **Proof** under each proven comment: the test that failed, folded away until needed.
+- **A tested fix.** redpen runs the same test again with its suggested change applied. If the
+  test passes, the comment says so. If it still fails, redpen does not offer the change.
 - **A check** in the PR's list of checks. It fails while something must be fixed, and has a
   Re-run button.
 

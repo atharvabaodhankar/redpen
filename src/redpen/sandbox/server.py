@@ -12,8 +12,8 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
-from redpen.sandbox.runner import run_test
-from redpen.workspace import TooLarge, Workspace
+from redpen.sandbox.runner import prove
+from redpen.workspace import Edit, TooLarge
 
 app = FastAPI(title="redpen-sandbox")
 
@@ -22,6 +22,7 @@ class RunRequest(BaseModel):
     tarball_b64: str
     test_path: str
     test_code: str
+    fix: Edit | None = None
 
 
 def kill_strays() -> None:
@@ -42,8 +43,7 @@ def kill_strays() -> None:
 
 def _run(req: RunRequest) -> dict:
     try:
-        with Workspace(base64.b64decode(req.tarball_b64)) as ws:
-            r = run_test(ws.root, req.test_path, req.test_code)
+        r = prove(base64.b64decode(req.tarball_b64), req.test_path, req.test_code, req.fix)
     finally:
         kill_strays()
     return {"verdict": r.verdict, "output": r.output}
