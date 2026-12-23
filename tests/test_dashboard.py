@@ -114,6 +114,14 @@ async def test_changes_must_come_from_our_own_page(headers):
     assert store.config["paused"] is False
 
 
+async def test_a_custom_domain_in_front_works():
+    store = MemoryStore(allowlist=["o"])
+    with client_for(store, public_url="https://redpen.example") as client:
+        for origin, status in [("https://redpen.example", 200), ("https://evil.example", 403)]:
+            form, headers = {"password": PASSWORD}, {"origin": origin}
+            assert client.post("/login", data=form, headers=headers).status_code == status
+
+
 async def test_buttons_change_settings():
     store = MemoryStore(allowlist=["o"])
     model = list(MODELS)[1]

@@ -89,9 +89,11 @@ def signed_in(request: Request, bot: Annotated[Bot, Depends(dashboard_bot)]) -> 
     return bot
 
 
-def same_origin(request: Request) -> None:
+def same_origin(request: Request, bot: Annotated[Bot, Depends(dashboard_bot)]) -> None:
     origin = urlsplit(request.headers.get("origin", "")).netloc
-    if not origin or origin != request.headers.get("host"):
+    # A custom domain in front of redpen may send on its own Host, so accept our set address too.
+    ours = request.headers.get("host"), urlsplit(bot.settings.public_url).netloc
+    if not origin or origin not in ours:
         raise HTTPException(403, "open the dashboard and use its buttons")
 
 
