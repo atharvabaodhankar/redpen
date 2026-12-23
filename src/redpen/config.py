@@ -1,6 +1,6 @@
 from functools import lru_cache
 
-from pydantic import Field, SecretStr
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -20,7 +20,9 @@ class Settings(BaseSettings):
     # Model (Vertex AI)
     gcp_project: str = ""
     gcp_location: str = "us-central1"
-    model_name: str = Field(default="", description="Vertex AI model id; confirm in Model Garden")
+    # "provider:model". Examples: "vertex_maas:meta/<model-id>" (Model Garden, pay per token),
+    # "google_vertexai:gemini-2.5-flash", or any provider LangChain's init_chat_model knows.
+    model: str = ""
     usd_per_1k_input_tokens: float = 0.0
     usd_per_1k_output_tokens: float = 0.0
 
