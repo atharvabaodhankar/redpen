@@ -9,7 +9,7 @@ the comment goes out marked "proven". If the test passes, redpen drops the comme
 Every comment follows one rule: no concrete case, no comment. Each one says what goes
 wrong, the smallest fix, and what happens if you skip it.
 
-Watch the 90-second demo (it starts muted, so turn the sound on):
+Watch the 90-second demo (it starts muted, so turn the sound on; voice by elevenlabs.io):
 
 https://github.com/user-attachments/assets/a9f51c05-1b98-4df8-a5a8-7b56c441ae68
 
@@ -98,3 +98,7 @@ Cloud Run.
 
 - Learn a team's habits from its past human review comments.
 - Split very large pull requests into parts instead of cutting the diff short.
+
+## License
+
+[MIT](LICENSE)
