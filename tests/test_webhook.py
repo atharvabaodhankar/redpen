@@ -5,7 +5,9 @@ import json
 from fastapi.testclient import TestClient
 
 from redpen.main import create_app
-from tests.fakes import FakeBot, pr_payload
+from redpen.schema import Review
+from tests.fakes import FakeBot, FakeGitHub, FakeModel, pr_payload
+from tests.test_review_flow import DIFF
 
 
 def post(client, event, payload, secret="s3cret"):
@@ -23,11 +25,13 @@ def test_rejects_bad_signature():
         assert post(client, "pull_request", pr_payload(), secret="wrong").status_code == 401
 
 
-def test_hello_comment_on_opened_pr():
-    bot = FakeBot()
+def test_opened_pr_gets_reviewed():
+    bot = FakeBot(
+        FakeGitHub(diff=DIFF), FakeModel(Review(summary="s", walkthrough=[], risks=[], findings=[]))
+    )
     with TestClient(create_app(bot)) as client:
         assert post(client, "pull_request", pr_payload()).status_code == 202
-    assert bot.gh.comments and "redpen" in bot.gh.comments[0][2]
+    assert len(bot.gh.reviews) == 1
 
 
 def test_ignores_other_events():

@@ -29,12 +29,16 @@ class FakeGitHub:
 
 
 class FakeBot(Bot):
-    def __init__(self, gh: FakeGitHub | None = None, **settings):
+    def __init__(self, gh: FakeGitHub | None = None, model=None, **settings):
         super().__init__(Settings(github_webhook_secret="s3cret", **settings), http=None)
         self.gh = gh or FakeGitHub()
+        self.fake_model = model
 
     async def github(self, installation_id):
         return self.gh
+
+    def model(self):
+        return self.fake_model
 
 
 def pr_payload(action="opened", number=1, draft=False, repo="o/r", sender="alice"):
@@ -53,3 +57,18 @@ def pr_payload(action="opened", number=1, draft=False, repo="o/r", sender="alice
             "user": {"login": sender},
         },
     }
+
+
+class FakeModel:
+    """Returns canned structured output, standing in for a real chat model."""
+
+    def __init__(self, review):
+        self.review = review
+        self.prompts: list = []
+
+    def with_structured_output(self, schema):
+        return self
+
+    async def ainvoke(self, messages):
+        self.prompts.append(messages)
+        return self.review

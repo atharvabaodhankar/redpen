@@ -6,6 +6,8 @@ import httpx
 from redpen.config import Settings
 from redpen.github.auth import InstallationTokens
 from redpen.github.client import GitHubClient
+from redpen.llm import chat_model
+from redpen.review import review_pull_request
 
 log = logging.getLogger(__name__)
 
@@ -36,12 +38,9 @@ class Bot:
         except Exception:
             log.exception("failed to handle %s event", event)
 
+    def model(self):
+        return chat_model(self.settings)
+
     async def on_pull_request(self, payload: dict[str, Any]) -> None:
-        if payload["action"] != "opened":
-            return
         gh = await self.github(payload["installation"]["id"])
-        await gh.comment(
-            payload["repository"]["full_name"],
-            payload["pull_request"]["number"],
-            "👋 redpen is here. A review is on its way.",
-        )
+        await review_pull_request(gh, self.model(), payload, self.settings.public_url)
