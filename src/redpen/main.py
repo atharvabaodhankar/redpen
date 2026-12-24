@@ -2,10 +2,11 @@ import json
 from contextlib import asynccontextmanager
 
 import httpx
-from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
+from fastapi import BackgroundTasks, FastAPI, HTTPException, Query, Request, Response
 
 from redpen import __version__
 from redpen.bot import Bot
+from redpen.card import card_svg
 from redpen.config import get_settings
 from redpen.github.signature import verify_signature
 
@@ -26,6 +27,20 @@ def create_app(bot: Bot | None = None) -> FastAPI:
     @app.get("/healthz")
     def healthz() -> dict[str, str]:
         return {"status": "ok", "version": __version__}
+
+    @app.get("/card.svg")
+    def card(
+        author: str = "",
+        must: int = Query(0, ge=0, le=999),
+        should: int = Query(0, ge=0, le=999),
+        nice: int = Query(0, ge=0, le=999),
+        risk: str = "low",
+        files: int = Query(0, ge=0, le=9999),
+    ) -> Response:
+        svg = card_svg(author, must, should, nice, risk, files)
+        # The URL holds all the content, so it can be cached for good.
+        headers = {"Cache-Control": "public, max-age=31536000, immutable"}
+        return Response(svg, media_type="image/svg+xml", headers=headers)
 
     @app.post("/webhook", status_code=202)
     async def webhook(request: Request, background: BackgroundTasks) -> dict[str, bool]:

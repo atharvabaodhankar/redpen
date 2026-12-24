@@ -29,6 +29,9 @@ class Settings(BaseSettings):
     # Storage
     store_backend: str = "memory"  # "memory" or "firestore"
 
+    # Public URL of this service, used for the animated review card. Empty: no card.
+    public_url: str = ""
+
     # Dashboard
     dashboard_token: SecretStr = SecretStr("")
 
