@@ -16,6 +16,8 @@ dependencies = [
     "langchain-google-vertexai>=2.0",
     "langchain-openai>=0.3",
     "google-auth>=2.35",
+    "google-cloud-firestore>=2.19",
+    "pyyaml>=6.0",
 ]
 
 [dependency-groups]
