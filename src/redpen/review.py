@@ -1,4 +1,5 @@
 import logging
+from dataclasses import dataclass
 from typing import Any
 
 from langchain_core.language_models import BaseChatModel
@@ -6,6 +7,7 @@ from langchain_core.language_models import BaseChatModel
 from redpen.diff import FileDiff, parse_diff
 from redpen.prompts import SYSTEM, user_prompt
 from redpen.render import inline_comments, keep, summary_body
+from redpen.repo_config import RepoConfig
 from redpen.schema import Review
 
 log = logging.getLogger(__name__)
@@ -13,11 +15,17 @@ log = logging.getLogger(__name__)
 MAX_PATCH_CHARS = 60_000  # shortcut: very large PRs are reviewed only up to this size; chunk later
 
 
+@dataclass
+class Outcome:
+    findings: int = 0
+    must_fix: int = 0
+    input_tokens: int = 0
+    output_tokens: int = 0
+
+
 def diff_text(files: list[FileDiff]) -> str:
     out, size = [], 0
     for f in files:
-        if f.deleted:
-            continue
         chunk = f"### {f.path}\n{f.patch}"
         if size + len(chunk) > MAX_PATCH_CHARS:
             out.append(f"### {f.path}\n(skipped: PR too large)")
@@ -27,21 +35,40 @@ def diff_text(files: list[FileDiff]) -> str:
     return "\n".join(out)
 
 
-async def run_review(model: BaseChatModel, pr: dict[str, Any], files: list[FileDiff]) -> Review:
-    prompt = user_prompt(pr["title"], pr.get("body") or "", pr["user"]["login"], diff_text(files))
-    structured = model.with_structured_output(Review)
-    return await structured.ainvoke([("system", SYSTEM), ("user", prompt)])
+async def run_review(
+    model: BaseChatModel, pr: dict[str, Any], files: list[FileDiff], notes: str
+) -> tuple[Review, dict]:
+    prompt = user_prompt(
+        pr["title"], pr.get("body") or "", pr["user"]["login"], diff_text(files), notes
+    )
+    out = await model.with_structured_output(Review, include_raw=True).ainvoke(
+        [("system", SYSTEM), ("user", prompt)]
+    )
+    if out["parsed"] is None:
+        raise ValueError(f"model returned no valid review: {out.get('parsing_error')}")
+    return out["parsed"], getattr(out["raw"], "usage_metadata", None) or {}
 
 
-async def review_pull_request(gh, model: BaseChatModel, payload: dict[str, Any], card_base: str):
+async def review_pull_request(
+    gh, model: BaseChatModel, payload: dict[str, Any], cfg: RepoConfig, card_base: str
+) -> Outcome:
     repo = payload["repository"]["full_name"]
     pr = payload["pull_request"]
-    files = parse_diff(await gh.pr_diff(repo, pr["number"]))
+    files = [
+        f
+        for f in parse_diff(await gh.pr_diff(repo, pr["number"]))
+        if not f.deleted and not cfg.ignores(f.path)
+    ]
     if not files:
-        return
-    review = await run_review(model, pr, files)
+        return Outcome()
+    review, usage = await run_review(model, pr, files, cfg.instructions)
     findings = keep(review)
     comments, outside = inline_comments(findings, files)
     body = summary_body(review, findings, outside, pr["user"]["login"], card_base)
     await gh.review(repo, pr["number"], pr["head"]["sha"], body, comments)
-    log.info("reviewed %s#%s: %d findings", repo, pr["number"], len(findings))
+    return Outcome(
+        findings=len(findings),
+        must_fix=sum(f.severity == "must_fix" for f in findings),
+        input_tokens=usage.get("input_tokens", 0),
+        output_tokens=usage.get("output_tokens", 0),
+    )

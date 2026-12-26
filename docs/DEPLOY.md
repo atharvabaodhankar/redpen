@@ -15,6 +15,8 @@ export PROJECT_ID="your-gcp-project-id"
 export REGION="asia-south1"          # Cloud Run region (Mumbai)
 export MODEL_LOCATION="us-central1"  # where your model is offered in Vertex AI; check Model Garden
 export REDPEN_MODEL="vertex_maas:meta/<model-id>"   # see "Choosing the model" below
+export PRICE_IN="0.0002"    # USD per 1k input tokens for your model (Vertex AI pricing page)
+export PRICE_OUT="0.0006"   # USD per 1k output tokens; these drive the spending cap
 export SERVICE="redpen"
 export SA="redpen-runner@${PROJECT_ID}.iam.gserviceaccount.com"
 gcloud config set project "$PROJECT_ID"
@@ -95,7 +97,7 @@ gcloud run deploy "$SERVICE" --source . --region "$REGION" \
   --min-instances 0 --max-instances 1 \
   --cpu 1 --memory 1Gi --timeout 600 --concurrency 4 \
   --no-cpu-throttling \
-  --set-env-vars "REDPEN_GITHUB_APP_ID=<app-id>,REDPEN_GCP_PROJECT=${PROJECT_ID},REDPEN_GCP_LOCATION=${MODEL_LOCATION},REDPEN_MODEL=${REDPEN_MODEL},REDPEN_STORE_BACKEND=firestore" \
+  --set-env-vars "REDPEN_GITHUB_APP_ID=<app-id>,REDPEN_GCP_PROJECT=${PROJECT_ID},REDPEN_GCP_LOCATION=${MODEL_LOCATION},REDPEN_MODEL=${REDPEN_MODEL},REDPEN_USD_PER_1K_INPUT_TOKENS=${PRICE_IN},REDPEN_USD_PER_1K_OUTPUT_TOKENS=${PRICE_OUT},REDPEN_STORE_BACKEND=firestore" \
   --set-secrets "REDPEN_GITHUB_WEBHOOK_SECRET=redpen-webhook-secret:latest,REDPEN_GITHUB_PRIVATE_KEY=redpen-private-key:latest,REDPEN_DASHBOARD_TOKEN=redpen-dashboard-token:latest"
 ```
 
