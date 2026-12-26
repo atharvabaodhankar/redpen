@@ -1,0 +1,7 @@
+# Copy to .redpen.yml in a repo to tune redpen. Every field is optional.
+enabled: true          # false turns reviews off for this repo
+skip_drafts: true      # wait until a draft PR is marked ready
+ignore:                # extra glob patterns to skip (lockfiles and builds are skipped already)
+  - "docs/*"
+instructions: |        # team habits redpen should respect
+  We use early returns. Money is always stored in paise as integers.
