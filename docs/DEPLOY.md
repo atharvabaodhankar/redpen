@@ -15,8 +15,8 @@ export PROJECT_ID="your-gcp-project-id"
 export REGION="asia-south1"          # Cloud Run region (Mumbai)
 export MODEL_LOCATION="us-central1"  # where your model is offered in Vertex AI; check Model Garden
 export REDPEN_MODEL="vertex_maas:meta/<model-id>"   # see "Choosing the model" below
-export PRICE_IN="0.0002"    # USD per 1k input tokens for your model (Vertex AI pricing page)
-export PRICE_OUT="0.0006"   # USD per 1k output tokens; these drive the spending cap
+export PRICE_IN="<usd-per-1k-input-tokens>"    # from the Vertex AI pricing page for your model
+export PRICE_OUT="<usd-per-1k-output-tokens>"  # these two drive the spending cap
 export SERVICE="redpen"
 export SA="redpen-runner@${PROJECT_ID}.iam.gserviceaccount.com"
 gcloud config set project "$PROJECT_ID"
@@ -120,7 +120,22 @@ gcloud run services update "$SERVICE" --region "$REGION" --update-env-vars "REDP
 
 In the GitHub App settings set **Webhook URL** to `${URL}/webhook` and save.
 
-## 8. Check it works
+## 8. Turn reviews on (allowlist and caps)
+
+redpen denies everyone until an owner is on the allowlist. Run from your machine:
+
+```bash
+gcloud auth application-default login
+export REDPEN_STORE_BACKEND=firestore REDPEN_GCP_PROJECT="$PROJECT_ID"
+uv run redpen-admin allow <your-github-username>
+uv run redpen-admin cap default 1.00         # USD per owner per month (about ₹93)
+uv run redpen-admin status
+```
+
+Other commands: `allow <friend>`, `disallow <owner>`, `cap <owner> <usd>`,
+`pause` (stops every review at once), `resume`.
+
+## 9. Check it works
 
 ```bash
 curl -s "$URL/healthz"                       # {"status":"ok",...}
@@ -135,7 +150,7 @@ Logs:
 gcloud run services logs read "$SERVICE" --region "$REGION" --limit 50
 ```
 
-## 9. Day-to-day
+## 10. Day-to-day
 
 ```bash
 # Switch model
@@ -145,7 +160,7 @@ gcloud run services update "$SERVICE" --region "$REGION" --update-env-vars "REDP
 gcloud run deploy "$SERVICE" --source . --region "$REGION"
 ```
 
-## 10. Budget alert (do this once)
+## 11. Budget alert (do this once)
 
 ```bash
 BILLING=$(gcloud billing projects describe "$PROJECT_ID" --format='value(billingAccountName)' | sed 's|billingAccounts/||')
@@ -158,7 +173,7 @@ gcloud billing budgets create --billing-account="$BILLING" \
 The currency must match your billing account's currency. A budget **alerts**, it does not
 stop spending. redpen's own spending cap (in Firestore) is what stops reviews.
 
-## 11. Teardown (stop all billing)
+## 12. Teardown (stop all billing)
 
 ```bash
 gcloud run services delete "$SERVICE" --region "$REGION" --quiet

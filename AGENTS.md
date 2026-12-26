@@ -10,6 +10,7 @@ uv sync                      # install
 uv run pytest -q             # tests (no credentials needed; GitHub and the model are faked)
 uv run ruff check . && uv run ruff format --check .
 uv run uvicorn redpen.main:app --reload   # local server on :8000
+uv run redpen-admin status                # allowlist, pause, caps, spend
 ```
 
 Deploying: follow [docs/DEPLOY.md](docs/DEPLOY.md) top to bottom.
