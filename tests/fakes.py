@@ -14,6 +14,7 @@ class FakeGitHub:
         self.perm = permission
         self.comments: list[tuple[str, int, str]] = []
         self.reviews: list[dict] = []
+        self.reactions: list[tuple[int, str]] = []
 
     async def pr_diff(self, repo, number):
         return self.diff
@@ -29,6 +30,12 @@ class FakeGitHub:
 
     async def permission(self, repo, user):
         return self.perm
+
+    async def pull(self, repo, number):
+        return pr_payload(number=number, repo=repo)["pull_request"]
+
+    async def react(self, repo, comment_id, content="+1"):
+        self.reactions.append((comment_id, content))
 
 
 class FakeBot(Bot):
@@ -78,3 +85,14 @@ class FakeModel:
         self.prompts.append(messages)
         raw = SimpleNamespace(usage_metadata=self.usage)
         return {"raw": raw, "parsed": self.review, "parsing_error": None}
+
+
+def comment_payload(body, sender="alice", number=1, repo="o/r", sender_type="User"):
+    return {
+        "action": "created",
+        "installation": {"id": 9},
+        "repository": {"full_name": repo, "owner": {"login": repo.split("/")[0]}},
+        "issue": {"number": number, "pull_request": {"url": "x"}},
+        "comment": {"id": 55, "body": body, "user": {"login": sender, "type": sender_type}},
+        "sender": {"login": sender, "type": sender_type},
+    }

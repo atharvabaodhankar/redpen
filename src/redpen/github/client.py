@@ -59,6 +59,16 @@ class GitHubClient:
         resp = await self._request("GET", f"/repos/{repo}/collaborators/{user}/permission")
         return resp.json()["permission"]
 
+    async def pull(self, repo: str, number: int) -> dict:
+        return (await self._request("GET", f"/repos/{repo}/pulls/{number}")).json()
+
+    async def react(self, repo: str, comment_id: int, content: str = "+1") -> None:
+        await self._request(
+            "POST",
+            f"/repos/{repo}/issues/comments/{comment_id}/reactions",
+            json={"content": content},
+        )
+
     async def tarball(self, repo: str, ref: str) -> bytes:
         resp = await self._request("GET", f"/repos/{repo}/tarball/{ref}", follow_redirects=True)
         return resp.content

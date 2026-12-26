@@ -14,6 +14,7 @@ from redpen.store import make_store
 log = logging.getLogger(__name__)
 
 PR_ACTIONS = {"opened", "reopened", "synchronize", "ready_for_review"}
+WRITERS = {"admin", "maintain", "write"}
 
 
 class Bot:
@@ -49,6 +50,8 @@ class Bot:
         try:
             if event == "pull_request" and payload.get("action") in PR_ACTIONS:
                 await self.on_pull_request(payload)
+            elif event == "issue_comment" and payload.get("action") == "created":
+                await self.on_comment(payload)
         except Exception:
             log.exception("failed to handle %s event", event)
 
@@ -102,3 +105,36 @@ class Bot:
             }
         )
         log.info("reviewed %s#%s: %d findings, $%.4f", repo, pr["number"], outcome.findings, usd)
+
+    async def on_comment(self, payload: dict[str, Any]) -> None:
+        comment = payload["comment"]
+        body = comment["body"].strip()
+        prefix = self.settings.command_prefix
+        if (
+            "pull_request" not in payload["issue"]
+            or comment["user"]["type"] == "Bot"
+            or not body.lower().startswith(prefix)
+        ):
+            return
+        repo = payload["repository"]["full_name"]
+        if not await self.allowed(payload["repository"]["owner"]["login"]):
+            return
+        number = payload["issue"]["number"]
+        command = (
+            body[len(prefix) :].strip().split(maxsplit=1)[0].lower()
+            if body[len(prefix) :].strip()
+            else ""
+        )
+        gh = await self.github(payload["installation"]["id"])
+        if command not in {"pause", "resume", "review"}:
+            return  # free-form questions are handled by chat
+        if await gh.permission(repo, comment["user"]["login"]) not in WRITERS:
+            return
+        if command == "review":
+            pr = await gh.pull(repo, number)
+            await gh.react(repo, comment["id"], "eyes")
+            await self.store.set_pr_paused(repo, number, False)
+            await self.on_pull_request({**payload, "action": "opened", "pull_request": pr})
+            return
+        await self.store.set_pr_paused(repo, number, command == "pause")
+        await gh.react(repo, comment["id"])
