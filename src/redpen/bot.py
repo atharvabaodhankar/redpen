@@ -120,11 +120,8 @@ class Bot:
         if not await self.allowed(payload["repository"]["owner"]["login"]):
             return
         number = payload["issue"]["number"]
-        command = (
-            body[len(prefix) :].strip().split(maxsplit=1)[0].lower()
-            if body[len(prefix) :].strip()
-            else ""
-        )
+        words = body[len(prefix) :].split()
+        command = words[0].lower() if words else ""
         gh = await self.github(payload["installation"]["id"])
         if command not in {"pause", "resume", "review"}:
             return  # free-form questions are handled by chat
