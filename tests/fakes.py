@@ -2,6 +2,8 @@
 
 from types import SimpleNamespace
 
+import httpx
+
 from redpen.bot import Bot
 from redpen.config import Settings
 from redpen.store import MemoryStore
@@ -15,9 +17,15 @@ class FakeGitHub:
         self.comments: list[tuple[str, int, str]] = []
         self.reviews: list[dict] = []
         self.reactions: list[tuple[int, str]] = []
+        self.push_diff: str | None = None
 
     async def pr_diff(self, repo, number):
         return self.diff
+
+    async def compare_diff(self, repo, base, head):
+        if self.push_diff is None:
+            raise httpx.HTTPStatusError("gone", request=None, response=httpx.Response(404))
+        return self.push_diff
 
     async def file_text(self, repo, path, ref):
         return self.files.get(path)

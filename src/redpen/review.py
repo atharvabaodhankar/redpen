@@ -2,6 +2,7 @@ import logging
 from dataclasses import dataclass
 from typing import Any
 
+import httpx
 from langchain_core.language_models import BaseChatModel
 
 from redpen.diff import FileDiff, parse_diff
@@ -35,6 +36,20 @@ def diff_text(files: list[FileDiff]) -> str:
     return "\n".join(out)
 
 
+async def new_changes(gh, repo: str, payload: dict, pr_files: list[FileDiff]) -> list[FileDiff]:
+    """On a push, only what the push changed; GitHub only accepts comments on PR diff lines."""
+    if payload["action"] != "synchronize" or not payload.get("before"):
+        return pr_files
+    try:
+        pushed = parse_diff(await gh.compare_diff(repo, payload["before"], payload["after"]))
+    except httpx.HTTPStatusError:
+        return pr_files  # force-push: the old commit is gone, review everything
+    by_path = {f.path: f for f in pr_files}
+    for f in pushed:
+        f.commentable &= by_path[f.path].commentable if f.path in by_path else set()
+    return [f for f in pushed if f.path in by_path]
+
+
 async def run_review(
     model: BaseChatModel, pr: dict[str, Any], files: list[FileDiff], notes: str
 ) -> tuple[Review, dict]:
@@ -54,11 +69,9 @@ async def review_pull_request(
 ) -> Outcome:
     repo = payload["repository"]["full_name"]
     pr = payload["pull_request"]
-    files = [
-        f
-        for f in parse_diff(await gh.pr_diff(repo, pr["number"]))
-        if not f.deleted and not cfg.ignores(f.path)
-    ]
+    pr_files = parse_diff(await gh.pr_diff(repo, pr["number"]))
+    files = await new_changes(gh, repo, payload, pr_files)
+    files = [f for f in files if not f.deleted and not cfg.ignores(f.path)]
     if not files:
         return Outcome()
     review, usage = await run_review(model, pr, files, cfg.instructions)

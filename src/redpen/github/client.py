@@ -32,6 +32,14 @@ class GitHubClient:
         )
         return resp.text
 
+    async def compare_diff(self, repo: str, base: str, head: str) -> str:
+        resp = await self._request(
+            "GET",
+            f"/repos/{repo}/compare/{base}...{head}",
+            headers={"Accept": "application/vnd.github.diff"},
+        )
+        return resp.text
+
     async def file_text(self, repo: str, path: str, ref: str) -> str | None:
         """File contents at a ref, or None if it does not exist."""
         try:
