@@ -1,7 +1,7 @@
 import json
 import secrets
-from typing import Annotated
 from contextlib import asynccontextmanager
+from typing import Annotated
 
 import httpx
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Query, Request, Response
