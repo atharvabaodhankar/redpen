@@ -1,13 +1,18 @@
 import json
+import secrets
+from typing import Annotated
 from contextlib import asynccontextmanager
 
 import httpx
-from fastapi import BackgroundTasks, FastAPI, HTTPException, Query, Request, Response
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Query, Request, Response
+from fastapi.responses import HTMLResponse
+from fastapi.security import HTTPBasic, HTTPBasicCredentials
 
 from redpen import __version__
 from redpen.bot import Bot
 from redpen.card import card_svg
 from redpen.config import get_settings
+from redpen.dashboard import render
 from redpen.github.signature import verify_signature
 
 
@@ -41,6 +46,25 @@ def create_app(bot: Bot | None = None) -> FastAPI:
         # The URL holds all the content, so it can be cached for good.
         headers = {"Cache-Control": "public, max-age=31536000, immutable"}
         return Response(svg, media_type="image/svg+xml", headers=headers)
+
+    basic = HTTPBasic(realm="redpen")
+
+    @app.get("/dashboard", response_class=HTMLResponse)
+    async def dashboard(
+        request: Request, creds: Annotated[HTTPBasicCredentials, Depends(basic)]
+    ) -> str:
+        bot: Bot = request.app.state.bot
+        token = bot.settings.dashboard_token.get_secret_value()
+        if not token:
+            raise HTTPException(404)
+        if not secrets.compare_digest(creds.password.encode(), token.encode()):
+            raise HTTPException(401, headers={"WWW-Authenticate": 'Basic realm="redpen"'})
+        store = bot.store
+        config = await store.get_config()
+        budgets = [
+            (o, await store.spent_usd(o), await store.cap_usd(o)) for o in config["allowlist"]
+        ]
+        return render(config, budgets, await store.recent_reviews(500))
 
     @app.post("/webhook", status_code=202)
     async def webhook(request: Request, background: BackgroundTasks) -> dict[str, bool]:

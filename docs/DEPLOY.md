@@ -137,6 +137,10 @@ Other commands: `allow <friend>`, `disallow <owner>`, `cap <owner> <usd>`,
 
 ## 9. Check it works
 
+Dashboard: open `${URL}/dashboard`, any username, password from
+`gcloud secrets versions access latest --secret redpen-dashboard-token`.
+
+
 ```bash
 curl -s "$URL/healthz"                       # {"status":"ok",...}
 curl -s -o /dev/null -w '%{http_code}\n' -X POST "$URL/webhook" -d '{}'   # 401 (unsigned)

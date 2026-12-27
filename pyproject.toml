@@ -52,4 +52,5 @@ target-version = "py312"
 select = ["E", "F", "I", "B", "UP", "SIM"]
 
 [tool.ruff.lint.per-file-ignores]
-"src/redpen/card.py" = ["E501"]  # SVG markup reads better unwrapped
+"src/redpen/card.py" = ["E501"]  # markup reads better unwrapped
+"src/redpen/dashboard.py" = ["E501"]
