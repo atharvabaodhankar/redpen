@@ -18,6 +18,10 @@ dependencies = [
     "google-auth>=2.35",
     "google-cloud-firestore>=2.19",
     "pyyaml>=6.0",
+    "tree-sitter>=0.23",
+    "tree-sitter-python>=0.23",
+    "tree-sitter-javascript>=0.23",
+    "tree-sitter-typescript>=0.23",
 ]
 
 [project.scripts]
