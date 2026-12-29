@@ -20,13 +20,25 @@ first time you use it. The reader may never have seen this code.
 - Fewer, better findings. An empty list is a good answer for a clean PR.
 """
 
+AGENT_GUIDE = """
+You have tools to look at the whole repository at the PR's head commit. Use them before \
+you judge: read the code around each change, find the callers of every changed function, \
+and check how values are produced and used. Stop exploring once you can back each finding \
+with a concrete case. Linter output is a hint, not a finding: report it only if it is a \
+real bug. Finish by returning the review.
+"""
 
-def user_prompt(title: str, body: str, author: str, files: str, notes: str = "") -> str:
+
+def user_prompt(
+    title: str, body: str, author: str, files: str, notes: str = "", context: str = ""
+) -> str:
     parts = [
         f"Pull request by @{author}: {title}",
         f"Description:\n{body.strip() or '(none)'}",
     ]
     if notes:
         parts.append(f"Team notes and past feedback to respect:\n{notes}")
+    if context:
+        parts.append(context)
     parts.append(f"Changed files (unified diff):\n{files}")
     return "\n\n".join(parts)
