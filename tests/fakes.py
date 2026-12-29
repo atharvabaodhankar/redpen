@@ -7,6 +7,7 @@ import httpx
 from redpen.bot import Bot
 from redpen.config import Settings
 from redpen.store import MemoryStore
+from tests.helpers import make_tarball
 
 
 class FakeGitHub:
@@ -18,6 +19,7 @@ class FakeGitHub:
         self.reviews: list[dict] = []
         self.reactions: list[tuple[int, str]] = []
         self.push_diff: str | None = None
+        self.repo_files: dict[str, str] | None = None  # None: tarball unavailable
 
     async def pr_diff(self, repo, number):
         return self.diff
@@ -38,6 +40,11 @@ class FakeGitHub:
 
     async def permission(self, repo, user):
         return self.perm
+
+    async def tarball(self, repo, ref):
+        if self.repo_files is None:
+            raise httpx.HTTPStatusError("no", request=None, response=httpx.Response(404))
+        return make_tarball(self.repo_files)
 
     async def pull(self, repo, number):
         return pr_payload(number=number, repo=repo)["pull_request"]

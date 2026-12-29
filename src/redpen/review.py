@@ -5,11 +5,16 @@ from typing import Any
 import httpx
 from langchain_core.language_models import BaseChatModel
 
+from redpen.agent import agent_review
+from redpen.code_index import changed_functions
 from redpen.diff import FileDiff, parse_diff
+from redpen.linters import lint
 from redpen.prompts import SYSTEM, user_prompt
 from redpen.render import inline_comments, keep, summary_body
 from redpen.repo_config import RepoConfig
 from redpen.schema import Review
+from redpen.tools import make_tools
+from redpen.workspace import TooLarge, Workspace
 
 log = logging.getLogger(__name__)
 
@@ -50,12 +55,33 @@ async def new_changes(gh, repo: str, payload: dict, pr_files: list[FileDiff]) ->
     return [f for f in pushed if f.path in by_path]
 
 
+def prompt_for(pr: dict[str, Any], files: list[FileDiff], notes: str, context: str = "") -> str:
+    return user_prompt(
+        pr["title"], pr.get("body") or "", pr["user"]["login"], diff_text(files), notes, context
+    )
+
+
+async def repo_context(ws: Workspace, files: list[FileDiff]) -> str:
+    """Changed functions and linter hints, so the agent knows where to look first."""
+    funcs = [
+        f"- {name} ({f.path}:{start}-{end})"
+        for f in files
+        for name, start, end in changed_functions(ws.resolve(f.path), f.added)
+    ]
+    hints = await lint(ws.root, [f.path for f in files])
+    parts = []
+    if funcs:
+        parts.append("Changed functions (check their callers):\n" + "\n".join(funcs))
+    if hints:
+        parts.append("Linter hints:\n" + "\n".join(hints[:40]))
+    return "\n\n".join(parts)
+
+
 async def run_review(
     model: BaseChatModel, pr: dict[str, Any], files: list[FileDiff], notes: str
 ) -> tuple[Review, dict]:
-    prompt = user_prompt(
-        pr["title"], pr.get("body") or "", pr["user"]["login"], diff_text(files), notes
-    )
+    """Diff-only review: one model call. Used when the repo cannot be checked out."""
+    prompt = prompt_for(pr, files, notes)
     out = await model.with_structured_output(Review, include_raw=True).ainvoke(
         [("system", SYSTEM), ("user", prompt)]
     )
@@ -74,7 +100,13 @@ async def review_pull_request(
     files = [f for f in files if not f.deleted and not cfg.ignores(f.path)]
     if not files:
         return Outcome()
-    review, usage = await run_review(model, pr, files, cfg.instructions)
+    try:
+        with Workspace(await gh.tarball(repo, pr["head"]["sha"])) as ws:
+            prompt = prompt_for(pr, files, cfg.instructions, await repo_context(ws, files))
+            review, usage = await agent_review(model, make_tools(ws), prompt)
+    except (TooLarge, httpx.HTTPError) as e:
+        log.warning("agent review unavailable for %s (%s), using the diff only", repo, e)
+        review, usage = await run_review(model, pr, files, cfg.instructions)
     findings = keep(review)
     comments, outside = inline_comments(findings, files)
     body = summary_body(review, findings, outside, pr["user"]["login"], card_base)
