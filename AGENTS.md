@@ -19,14 +19,30 @@ Deploying: follow [docs/DEPLOY.md](docs/DEPLOY.md) top to bottom.
 
 | Path | What it does |
 |---|---|
-| `src/redpen/main.py` | HTTP routes: `/webhook`, `/healthz`, `/card.svg` |
+| `src/redpen/main.py` | HTTP routes: `/webhook`, `/healthz`, `/card.svg`, `/dashboard` |
 | `src/redpen/bot.py` | Routes GitHub events to the right work |
 | `src/redpen/review.py` | One review: diff → model → summary and inline comments |
 | `src/redpen/render.py` | Turns a review into GitHub markdown and comments |
 | `src/redpen/card.py` | The animated SVG header card |
 | `src/redpen/llm.py` | Builds the model from `REDPEN_MODEL` ("provider:model") |
 | `src/redpen/github/` | Webhook signature, App auth, REST client |
+| `src/redpen/agent.py` | LangGraph agent loop that ends in a structured `Review` |
+| `src/redpen/tools.py` | Agent tools: read_file, search_code, list_dir, callers, prove_bug |
+| `src/redpen/code_index.py` | Tree-sitter: changed functions and their callers |
+| `src/redpen/linters.py` | Ruff and ESLint, bug rules only |
+| `src/redpen/sandbox/` | Proof tests: runner, the sandbox service, and its client |
+| `src/redpen/store.py` | Firestore (prod) or memory (tests): allowlist, pauses, spend, history |
+| `src/redpen/dashboard.py` | `/dashboard` page |
+| `src/redpen/admin.py` | `redpen-admin` command |
 | `tests/fakes.py` | Fake GitHub, fake model, payload builders |
+| `tests/scripted_model.py` | Chat model that replays scripted tool calls, for agent tests |
+
+## Safety rules for this codebase
+
+- PR code is untrusted. Only `src/redpen/sandbox/runner.py` executes it, and only inside
+  the sandbox service. Never import the runner into the main service path
+  (`REDPEN_SANDBOX_URL=local` is for local development only).
+- Every path from the model or a PR goes through `Workspace.resolve`.
 
 ## Rules
 

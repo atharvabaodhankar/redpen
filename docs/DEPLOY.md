@@ -40,7 +40,7 @@ their terms.
 ```bash
 gcloud services enable run.googleapis.com aiplatform.googleapis.com \
   firestore.googleapis.com secretmanager.googleapis.com \
-  artifactregistry.googleapis.com cloudbuild.googleapis.com
+  artifactregistry.googleapis.com cloudbuild.googleapis.com compute.googleapis.com
 ```
 
 ## 2. Firestore (allowlist, pause switch, spending caps, memory)
@@ -120,7 +120,49 @@ gcloud run services update "$SERVICE" --region "$REGION" --update-env-vars "REDP
 
 In the GitHub App settings set **Webhook URL** to `${URL}/webhook` and save.
 
-## 8. Turn reviews on (allowlist and caps)
+## 8. Proof sandbox (where redpen runs its bug-proving tests)
+
+PR code is untrusted, so proof tests run in a second Cloud Run service built from the
+same image, with **no secrets**, a service account with **no roles**, and **no internet**
+(all egress goes into a VPC that has no NAT). Only redpen's own service account may call it.
+
+```bash
+# A service account with no roles at all
+gcloud iam service-accounts create redpen-sandbox --display-name="redpen sandbox (no permissions)"
+
+# A network with no route to the internet
+gcloud compute networks create redpen-sandbox-net --subnet-mode=custom
+gcloud compute networks subnets create redpen-sandbox-subnet \
+  --network=redpen-sandbox-net --region="$REGION" --range=10.8.0.0/26
+
+# Same image as the main service
+IMAGE=$(gcloud run services describe "$SERVICE" --region "$REGION" \
+  --format='value(spec.template.spec.containers[0].image)')
+gcloud run deploy redpen-sandbox --image "$IMAGE" --region "$REGION" \
+  --service-account "redpen-sandbox@${PROJECT_ID}.iam.gserviceaccount.com" \
+  --no-allow-unauthenticated \
+  --network redpen-sandbox-net --subnet redpen-sandbox-subnet --vpc-egress all-traffic \
+  --min-instances 0 --max-instances 2 --concurrency 1 \
+  --cpu 1 --memory 1Gi --timeout 120 \
+  --set-env-vars "REDPEN_APP=redpen.sandbox.server:app"
+
+# Let only redpen call it, then tell redpen where it is
+gcloud run services add-iam-policy-binding redpen-sandbox --region "$REGION" \
+  --member "serviceAccount:${SA}" --role roles/run.invoker
+SANDBOX_URL=$(gcloud run services describe redpen-sandbox --region "$REGION" --format='value(status.url)')
+gcloud run services update "$SERVICE" --region "$REGION" --update-env-vars "REDPEN_SANDBOX_URL=${SANDBOX_URL}"
+```
+
+Without `REDPEN_SANDBOX_URL` redpen still reviews; it just cannot prove findings.
+After each main redeploy, redeploy the sandbox with the new `IMAGE` the same way.
+
+Check that it is locked down:
+
+```bash
+curl -s -o /dev/null -w '%{http_code}\n' "$SANDBOX_URL/healthz"   # 403: callers need redpen's identity
+```
+
+## 9. Turn reviews on (allowlist and caps)
 
 redpen denies everyone until an owner is on the allowlist. Run from your machine:
 
@@ -135,7 +177,7 @@ uv run redpen-admin status
 Other commands: `allow <friend>`, `disallow <owner>`, `cap <owner> <usd>`,
 `pause` (stops every review at once), `resume`.
 
-## 9. Check it works
+## 10. Check it works
 
 Dashboard: open `${URL}/dashboard`, any username, password from
 `gcloud secrets versions access latest --secret redpen-dashboard-token`.
@@ -154,17 +196,17 @@ Logs:
 gcloud run services logs read "$SERVICE" --region "$REGION" --limit 50
 ```
 
-## 10. Day-to-day
+## 11. Day-to-day
 
 ```bash
 # Switch model
 gcloud run services update "$SERVICE" --region "$REGION" --update-env-vars "REDPEN_MODEL=google_vertexai:gemini-2.5-flash"
 
-# Redeploy after code changes
+# Redeploy after code changes (then redeploy the sandbox with the new image, see above)
 gcloud run deploy "$SERVICE" --source . --region "$REGION"
 ```
 
-## 11. Budget alert (do this once)
+## 12. Budget alert (do this once)
 
 ```bash
 BILLING=$(gcloud billing projects describe "$PROJECT_ID" --format='value(billingAccountName)' | sed 's|billingAccounts/||')
@@ -177,10 +219,13 @@ gcloud billing budgets create --billing-account="$BILLING" \
 The currency must match your billing account's currency. A budget **alerts**, it does not
 stop spending. redpen's own spending cap (in Firestore) is what stops reviews.
 
-## 12. Teardown (stop all billing)
+## 13. Teardown (stop all billing)
 
 ```bash
 gcloud run services delete "$SERVICE" --region "$REGION" --quiet
+gcloud run services delete redpen-sandbox --region "$REGION" --quiet
+gcloud compute networks subnets delete redpen-sandbox-subnet --region "$REGION" --quiet
+gcloud compute networks delete redpen-sandbox-net --quiet
 for S in redpen-webhook-secret redpen-private-key redpen-dashboard-token; do
   gcloud secrets delete "$S" --quiet
 done

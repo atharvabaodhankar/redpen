@@ -12,5 +12,10 @@ RUN uv sync --frozen --no-dev --no-install-project
 COPY src ./src
 RUN uv sync --frozen --no-dev
 
+RUN useradd --uid 10001 --create-home app
+USER app
+
+# One image, two services: REDPEN_APP=redpen.sandbox.server:app runs the proof sandbox.
+ENV REDPEN_APP=redpen.main:app
 # Cloud Run sets PORT.
-CMD ["sh", "-c", "exec /app/.venv/bin/uvicorn redpen.main:app --host 0.0.0.0 --port ${PORT:-8080}"]
+CMD ["sh", "-c", "exec uvicorn \"$REDPEN_APP\" --host 0.0.0.0 --port ${PORT:-8080}"]
