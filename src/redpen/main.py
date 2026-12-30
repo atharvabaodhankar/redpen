@@ -40,9 +40,9 @@ def create_app(bot: Bot | None = None) -> FastAPI:
         should: int = Query(0, ge=0, le=999),
         nice: int = Query(0, ge=0, le=999),
         risk: str = "low",
-        files: int = Query(0, ge=0, le=9999),
+        proven: int = Query(0, ge=0, le=999),
     ) -> Response:
-        svg = card_svg(author, must, should, nice, risk, files)
+        svg = card_svg(author, must, should, nice, risk, proven)
         # The URL holds all the content, so it can be cached for good.
         headers = {"Cache-Control": "public, max-age=31536000, immutable"}
         return Response(svg, media_type="image/svg+xml", headers=headers)

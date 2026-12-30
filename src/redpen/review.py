@@ -10,7 +10,7 @@ from redpen.code_index import changed_functions
 from redpen.diff import FileDiff, parse_diff
 from redpen.linters import lint
 from redpen.prompts import SYSTEM, user_prompt
-from redpen.render import inline_comments, keep, summary_body
+from redpen.render import inline_comments, is_proven, keep, summary_body
 from redpen.repo_config import RepoConfig
 from redpen.schema import Review
 from redpen.tools import make_tools
@@ -25,6 +25,7 @@ MAX_PATCH_CHARS = 60_000  # shortcut: very large PRs are reviewed only up to thi
 class Outcome:
     findings: int = 0
     must_fix: int = 0
+    proven: int = 0
     input_tokens: int = 0
     output_tokens: int = 0
 
@@ -91,7 +92,12 @@ async def run_review(
 
 
 async def review_pull_request(
-    gh, model: BaseChatModel, payload: dict[str, Any], cfg: RepoConfig, card_base: str
+    gh,
+    model: BaseChatModel,
+    payload: dict[str, Any],
+    cfg: RepoConfig,
+    card_base: str,
+    sandbox=None,
 ) -> Outcome:
     repo = payload["repository"]["full_name"]
     pr = payload["pull_request"]
@@ -100,20 +106,24 @@ async def review_pull_request(
     files = [f for f in files if not f.deleted and not cfg.ignores(f.path)]
     if not files:
         return Outcome()
+    proofs: dict = {}
     try:
-        with Workspace(await gh.tarball(repo, pr["head"]["sha"])) as ws:
+        tarball = await gh.tarball(repo, pr["head"]["sha"])
+        with Workspace(tarball) as ws:
             prompt = prompt_for(pr, files, cfg.instructions, await repo_context(ws, files))
-            review, usage = await agent_review(model, make_tools(ws), prompt)
+            tools = make_tools(ws, sandbox, tarball, proofs)
+            review, usage = await agent_review(model, tools, prompt)
     except (TooLarge, httpx.HTTPError) as e:
         log.warning("agent review unavailable for %s (%s), using the diff only", repo, e)
         review, usage = await run_review(model, pr, files, cfg.instructions)
-    findings = keep(review)
-    comments, outside = inline_comments(findings, files)
-    body = summary_body(review, findings, outside, pr["user"]["login"], card_base)
+    findings = keep(review, proofs)
+    comments, outside = inline_comments(findings, files, proofs)
+    body = summary_body(review, findings, outside, pr["user"]["login"], card_base, proofs)
     await gh.review(repo, pr["number"], pr["head"]["sha"], body, comments)
     return Outcome(
         findings=len(findings),
         must_fix=sum(f.severity == "must_fix" for f in findings),
+        proven=sum(is_proven(f, proofs) for f in findings),
         input_tokens=usage.get("input_tokens", 0),
         output_tokens=usage.get("output_tokens", 0),
     )

@@ -9,9 +9,12 @@ from redpen.workspace import Workspace
 
 MAX_LINES = 400
 MAX_HITS = 50
+MAX_PROOFS = 4  # each proof is a sandbox run; keeps reviews quick and cheap
 
 
-def make_tools(ws: Workspace) -> list:
+def make_tools(ws: Workspace, sandbox=None, tarball: bytes = b"", proofs: dict | None = None):
+    """Repo tools, plus prove_bug when a sandbox is configured. Proof runs land in `proofs`."""
+
     @tool
     def read_file(path: str, start_line: int = 1, end_line: int = 200) -> str:
         """Read lines of a file in the repository (at the PR's head commit), numbered."""
@@ -59,4 +62,20 @@ def make_tools(ws: Workspace) -> list:
         """Find every place that calls a function, method or class (Python, JS, TS)."""
         return "\n".join(find_callers(ws.root, function_name)) or "no callers found"
 
-    return [read_file, search_code, list_dir, callers]
+    tools = [read_file, search_code, list_dir, callers]
+    if sandbox is None or proofs is None:
+        return tools
+
+    @tool
+    async def prove_bug(test_path: str, test_code: str) -> str:
+        """Run a test in an isolated sandbox to prove a bug. Write the test so it FAILS while
+        the bug exists. Python: pytest file named redpen_proofs/test_<name>.py. JavaScript:
+        node:test file named redpen_proofs/<name>.test.mjs. No network, no new packages.
+        Returns proven (test failed), not_reproduced (test passed) or inconclusive."""
+        if len(proofs) >= MAX_PROOFS and test_path not in proofs:
+            return f"limit reached: at most {MAX_PROOFS} proofs per review"
+        result = await sandbox.prove(tarball, test_path, test_code)
+        proofs[test_path] = (test_code, result)
+        return f"{result.verdict}\n{result.output[-1500:]}"
+
+    return [*tools, prove_bug]

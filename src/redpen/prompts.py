@@ -26,6 +26,12 @@ you judge: read the code around each change, find the callers of every changed f
 and check how values are produced and used. Stop exploring once you can back each finding \
 with a concrete case. Linter output is a hint, not a finding: report it only if it is a \
 real bug. Finish by returning the review.
+
+If you have the prove_bug tool, use it for each must-fix bug that a small test can show: \
+call the code the way its callers do, and assert the correct behaviour, so the test fails \
+while the bug exists. Put that test_path in the finding's proof_test_path. If the test \
+passes, the bug is not real: drop the finding. If it is inconclusive (for example a \
+missing package), keep the finding only if you are still sure, without proof_test_path.
 """
 
 

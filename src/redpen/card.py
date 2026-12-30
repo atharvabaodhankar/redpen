@@ -3,7 +3,7 @@ from html import escape
 RISK_COLORS = {"low": "#22c55e", "medium": "#f59e0b", "high": "#ef4444"}
 
 
-def card_svg(author: str, must: int, should: int, nice: int, risk: str, files: int) -> str:
+def card_svg(author: str, must: int, should: int, nice: int, risk: str, proven: int) -> str:
     """Animated review header. GitHub shows SVG images in comments, and CSS animations run."""
     author = escape(author[:39])  # GitHub logins are at most 39 characters
     risk = risk if risk in RISK_COLORS else "low"
@@ -18,7 +18,7 @@ def card_svg(author: str, must: int, should: int, nice: int, risk: str, files: i
         ("must fix", must, "#ef4444"),
         ("should fix", should, "#f59e0b"),
         ("nice to have", nice, "#60a5fa"),
-        ("files read", files, "#a1a1aa"),
+        ("proven by tests", proven, "#34d399"),
     ]
     tiles = "".join(
         f'<g class="tile" style="animation-delay:{0.9 + i * 0.15:.2f}s" '

@@ -14,10 +14,27 @@ RISK_ICON = {"high": "🔴", "medium": "🟠", "low": "🟢"}
 ORDER = {"must_fix": 0, "should_fix": 1, "nice_to_have": 2}
 
 
-def keep(review: Review) -> list[Finding]:
-    """Confident findings, most severe first."""
-    kept = [f for f in review.findings if f.confidence >= MIN_CONFIDENCE]
-    return sorted(kept, key=lambda f: (ORDER[f.severity], -f.confidence))
+def proof_of(f: Finding, proofs: dict) -> tuple[str, object] | None:
+    """The sandbox run backing a finding, judged by what really ran, not by the model's claim."""
+    return proofs.get(f.proof_test_path) if f.proof_test_path else None
+
+
+def is_proven(f: Finding, proofs: dict) -> bool:
+    p = proof_of(f, proofs)
+    return p is not None and p[1].verdict == "proven"
+
+
+def keep(review: Review, proofs: dict | None = None) -> list[Finding]:
+    """Confident findings, proven ones first within each severity. A passing proof drops one."""
+    proofs = proofs or {}
+    kept = []
+    for f in review.findings:
+        p = proof_of(f, proofs)
+        if p is not None and p[1].verdict == "not_reproduced":
+            continue
+        if f.confidence >= MIN_CONFIDENCE or is_proven(f, proofs):
+            kept.append(f)
+    return sorted(kept, key=lambda f: (ORDER[f.severity], not is_proven(f, proofs), -f.confidence))
 
 
 def risk_level(review: Review) -> str:
@@ -25,7 +42,9 @@ def risk_level(review: Review) -> str:
     return next((lvl for lvl in ("high", "medium", "low") if lvl in levels), "low")
 
 
-def card_url(base: str, review: Review, findings: list[Finding], author: str) -> str:
+def card_url(
+    base: str, review: Review, findings: list[Finding], author: str, proven: int = 0
+) -> str:
     must = sum(f.severity == "must_fix" for f in findings)
     query = {
         "author": author,
@@ -33,23 +52,39 @@ def card_url(base: str, review: Review, findings: list[Finding], author: str) ->
         "should": sum(f.severity == "should_fix" for f in findings),
         "nice": sum(f.severity == "nice_to_have" for f in findings),
         "risk": risk_level(review),
-        "files": len(review.walkthrough),
+        "proven": proven,
     }
     return f"{base.rstrip('/')}/card.svg?{urlencode(query)}"
 
 
-def comment_body(f: Finding) -> str:
+def fence(text: str, lang: str = "") -> str:
+    ticks = "````" if "```" in text else "```"
+    return f"{ticks}{lang}\n{text.rstrip()}\n{ticks}"
+
+
+def comment_body(f: Finding, proofs: dict | None = None) -> str:
+    proofs = proofs or {}
+    proven = is_proven(f, proofs)
+    tag = " · 🧪 Proven" if proven else ""
     body = (
-        f"**{BADGE[f.severity]} · {f.title}**\n\n"
+        f"**{BADGE[f.severity]}{tag} · {f.title}**\n\n"
         f"**Problem:** {f.problem}\n\n**Fix:** {f.fix}\n\n**If we skip it:** {f.if_skipped}"
     )
     if f.suggestion is not None:
         body += f"\n\n```suggestion\n{f.suggestion.rstrip()}\n```"
+    if proven:
+        code, result = proofs[f.proof_test_path]
+        lang = "python" if f.proof_test_path.endswith(".py") else "js"
+        body += (
+            "\n\n<details><summary>🧪 I ran a test in a sandbox and it fails while this bug "
+            f"exists</summary>\n\n`{f.proof_test_path}`\n\n{fence(code, lang)}\n\n"
+            f"Output:\n\n{fence(result.output[-1200:])}\n\n</details>"
+        )
     return body
 
 
 def inline_comments(
-    findings: list[Finding], files: list[FileDiff]
+    findings: list[Finding], files: list[FileDiff], proofs: dict | None = None
 ) -> tuple[list[dict], list[Finding]]:
     """Review comments GitHub will accept, plus findings that fall outside the diff."""
     by_path = {f.path: f for f in files}
@@ -61,7 +96,7 @@ def inline_comments(
         if fd is None or f.line > end or not span <= fd.commentable:
             outside.append(f)
             continue
-        c = {"path": f.path, "line": end, "side": "RIGHT", "body": comment_body(f)}
+        c = {"path": f.path, "line": end, "side": "RIGHT", "body": comment_body(f, proofs)}
         if end != f.line:
             c |= {"start_line": f.line, "start_side": "RIGHT"}
         comments.append(c)
@@ -69,12 +104,19 @@ def inline_comments(
 
 
 def summary_body(
-    review: Review, findings: list[Finding], outside: list[Finding], author: str, card_base: str
+    review: Review,
+    findings: list[Finding],
+    outside: list[Finding],
+    author: str,
+    card_base: str,
+    proofs: dict | None = None,
 ) -> str:
+    proofs = proofs or {}
+    proven = sum(is_proven(f, proofs) for f in findings)
     out = []
     if card_base:
         alt = f"redpen review: {len(findings)} findings, {risk_level(review)} risk"
-        url = card_url(card_base, review, findings, author)
+        url = card_url(card_base, review, findings, author, proven)
         out.append(f'<p align="center"><img src="{url}" alt="{alt}" width="720"></p>\n')
     out.append(f"Hey @{author} 👋 {review.summary.strip()}\n")
 
@@ -88,7 +130,13 @@ def summary_body(
     if findings:
         out.append("### 🔍 Findings\n")
         for i, f in enumerate(findings, 1):
-            out.append(f"{i}. {BADGE[f.severity]}: **{f.title}** `{f.path}:{f.line}`")
+            tag = " 🧪" if is_proven(f, proofs) else ""
+            out.append(f"{i}. {BADGE[f.severity]}{tag}: **{f.title}** `{f.path}:{f.line}`")
+        if proven:
+            out.append(
+                "\n🧪 = proven: I wrote a test for it, ran it in an isolated sandbox, "
+                f"and the test fails. Proven: {proven} of {len(findings)}."
+            )
         out.append("")
     else:
         out.append(
@@ -98,7 +146,7 @@ def summary_body(
     if outside:
         out.append("<details><summary>📌 Findings on lines outside this diff</summary>\n")
         for f in outside:
-            out.append(f"#### `{f.path}:{f.line}`\n\n{comment_body(f)}\n")
+            out.append(f"#### `{f.path}:{f.line}`\n\n{comment_body(f, proofs)}\n")
         out.append("</details>\n")
 
     if review.walkthrough:

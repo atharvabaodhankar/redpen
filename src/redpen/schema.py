@@ -20,6 +20,9 @@ class Finding(BaseModel):
         None, description="Exact replacement code for lines line..end_line, or null"
     )
     confidence: float = Field(ge=0, le=1, description="How sure you are this is a real problem")
+    proof_test_path: str | None = Field(
+        None, description="test_path of the prove_bug run that backs this finding, if any"
+    )
 
 
 class FileNote(BaseModel):

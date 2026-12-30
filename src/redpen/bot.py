@@ -9,6 +9,7 @@ from redpen.github.client import GitHubClient
 from redpen.llm import chat_model
 from redpen.repo_config import CONFIG_PATH, parse_config
 from redpen.review import review_pull_request
+from redpen.sandbox.client import make_sandbox
 from redpen.store import make_store
 
 log = logging.getLogger(__name__)
@@ -24,6 +25,7 @@ class Bot:
         self.settings = settings
         self.http = http
         self.store = store or make_store(settings.store_backend, settings.gcp_project)
+        self.sandbox = make_sandbox(settings.sandbox_url, http)
         self.tokens = InstallationTokens(
             settings.github_app_id,
             settings.github_private_key.get_secret_value(),
@@ -90,7 +92,7 @@ class Bot:
             return
 
         outcome = await review_pull_request(
-            gh, self.model(), payload, cfg, self.settings.public_url
+            gh, self.model(), payload, cfg, self.settings.public_url, self.sandbox
         )
         usd = self.cost_usd(outcome.input_tokens, outcome.output_tokens)
         await self.store.add_spend(owner, usd)
@@ -101,6 +103,7 @@ class Bot:
                 "author": pr["user"]["login"],
                 "findings": outcome.findings,
                 "must_fix": outcome.must_fix,
+                "proven": outcome.proven,
                 "usd": usd,
             }
         )
