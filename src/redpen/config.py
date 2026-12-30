@@ -26,6 +26,9 @@ class Settings(BaseSettings):
     usd_per_1k_input_tokens: float = 0.0
     usd_per_1k_output_tokens: float = 0.0
 
+    # Proof sandbox: "" (off), "local" (dev only, not isolated) or the sandbox service URL.
+    sandbox_url: str = ""
+
     # Storage
     store_backend: str = "memory"  # "memory" or "firestore"
 
