@@ -76,6 +76,10 @@ class Bot:
         gh = await self.github(payload["installation"]["id"])
         # Read config from the base branch so a PR cannot switch its own review off.
         cfg = parse_config(await gh.file_text(repo, CONFIG_PATH, pr["base"]["sha"]))
+        if memories := await self.store.memories(repo):
+            cfg.instructions = "\n".join(
+                filter(None, [cfg.instructions, *(f"- {m}" for m in memories)])
+            )
         if not cfg.enabled or (pr.get("draft") and cfg.skip_drafts):
             return
         # shortcut: reviews running at the same time can overshoot the cap by one review each.
@@ -124,11 +128,17 @@ class Bot:
             return
         number = payload["issue"]["number"]
         words = body[len(prefix) :].split()
-        command = words[0].lower() if words else ""
+        command = words[0].lower().rstrip(":,.!") if words else ""
         gh = await self.github(payload["installation"]["id"])
-        if command not in {"pause", "resume", "review"}:
+        if command not in {"pause", "resume", "review", "remember"}:
             return  # free-form questions are handled by chat
         if await gh.permission(repo, comment["user"]["login"]) not in WRITERS:
+            return
+        if command == "remember":
+            note = body[len(prefix) :].strip()[len("remember") :].strip(" :")
+            if note:
+                await self.store.add_memory(repo, note[:300])
+                await gh.react(repo, comment["id"])
             return
         if command == "review":
             pr = await gh.pull(repo, number)

@@ -7,6 +7,8 @@ import time
 from datetime import UTC, datetime
 from typing import Any
 
+MAX_MEMORIES = 40  # per repo; oldest drop off so the prompt stays small
+
 
 def month() -> str:
     return datetime.now(UTC).strftime("%Y-%m")
@@ -27,6 +29,7 @@ class MemoryStore:
         self.spend: dict[str, float] = {}
         self.paused_prs: set[str] = set()
         self.reviews: list[dict] = []
+        self.memory: dict[str, list[str]] = {}
 
     async def get_config(self) -> dict[str, Any]:
         return dict(self.config)
@@ -58,6 +61,13 @@ class MemoryStore:
 
     async def recent_reviews(self, limit: int = 50) -> list[dict]:
         return sorted(self.reviews, key=lambda r: r["at"], reverse=True)[:limit]
+
+    async def memories(self, repo: str) -> list[str]:
+        return list(self.memory.get(repo, []))
+
+    async def add_memory(self, repo: str, note: str) -> None:
+        notes = [n for n in self.memory.get(repo, []) if n != note] + [note]
+        self.memory[repo] = notes[-MAX_MEMORIES:]
 
 
 class FirestoreStore:
@@ -106,6 +116,16 @@ class FirestoreStore:
     async def recent_reviews(self, limit: int = 50) -> list[dict]:
         q = self.db.collection("reviews").order_by("at", direction="DESCENDING").limit(limit)
         return [d.to_dict() async for d in q.stream()]
+
+    async def memories(self, repo: str) -> list[str]:
+        snap = await self.db.collection("memory").document(repo.replace("/", "__")).get()
+        return (snap.to_dict() or {}).get("notes", [])
+
+    async def add_memory(self, repo: str, note: str) -> None:
+        # shortcut: read-modify-write; two notes saved at the same instant can lose one.
+        notes = [n for n in await self.memories(repo) if n != note] + [note]
+        doc = self.db.collection("memory").document(repo.replace("/", "__"))
+        await doc.set({"repo": repo, "notes": notes[-MAX_MEMORIES:]})
 
 
 def make_store(backend: str, project: str = ""):

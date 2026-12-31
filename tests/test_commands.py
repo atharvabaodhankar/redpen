@@ -1,5 +1,5 @@
 from redpen.schema import Review
-from tests.fakes import FakeBot, FakeGitHub, FakeModel, comment_payload
+from tests.fakes import FakeBot, FakeGitHub, FakeModel, comment_payload, pr_payload
 from tests.test_review_flow import DIFF
 
 EMPTY = Review(summary="s", walkthrough=[], risks=[], findings=[])
@@ -34,3 +34,24 @@ async def test_not_a_command():
     bot = FakeBot(FakeGitHub())
     await bot.handle("issue_comment", comment_payload("thanks @redpen"))
     assert bot.gh.reactions == []
+
+
+async def test_remember_saves_note_and_reviews_use_it():
+    bot = FakeBot(FakeGitHub(diff=DIFF), FakeModel(EMPTY))
+    await bot.handle(
+        "issue_comment", comment_payload("@redpen remember: avg() never gets an empty list")
+    )
+    assert await bot.store.memories("o/r") == ["avg() never gets an empty list"]
+    await bot.handle("pull_request", pr_payload(number=2))
+    assert "- avg() never gets an empty list" in bot.fake_model.prompts[0][1][1]
+
+
+async def test_memory_is_capped_and_deduplicated():
+    from redpen.store import MAX_MEMORIES, MemoryStore
+
+    s = MemoryStore()
+    for i in range(MAX_MEMORIES + 5):
+        await s.add_memory("o/r", f"n{i}")
+    await s.add_memory("o/r", "n10")
+    notes = await s.memories("o/r")
+    assert len(notes) == MAX_MEMORIES and notes[-1] == "n10" and notes.count("n10") == 1
