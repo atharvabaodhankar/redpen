@@ -49,6 +49,7 @@ asyncio_default_fixture_loop_scope = "function"
 filterwarnings = ["ignore::DeprecationWarning:starlette.*", "ignore::DeprecationWarning:fastapi.*"]
 
 [tool.ruff]
+extend-exclude = ["docs"]
 line-length = 100
 target-version = "py312"
 

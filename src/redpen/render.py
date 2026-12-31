@@ -123,7 +123,7 @@ def summary_body(
     if review.risks:
         out.append("### ⚠️ What this could break\n")
         out.append("| Risk | Area | Why |\n|:-:|---|---|")
-        for r in review.risks:
+        for r in sorted(review.risks, key=lambda r: ("high", "medium", "low").index(r.level)):
             out.append(f"| {RISK_ICON[r.level]} {r.level} | {r.area} | {r.why} |")
         out.append("")
 

@@ -12,7 +12,7 @@ text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,san
 .verdict{font-size:14px;fill:#d4d4d8}
 .num{font-size:22px;font-weight:700}
 .lbl{font-size:11px;fill:#a1a1aa;text-transform:uppercase;letter-spacing:.8px}
-.pill{font-size:11px;font-weight:700;fill:#f59e0b;letter-spacing:.8px}
+.pill{font-size:11px;font-weight:700;fill:#ef4444;letter-spacing:.8px}
 .stroke{stroke-dasharray:260;stroke-dashoffset:260;animation:draw 1.1s .2s ease-out forwards}
 .fade{opacity:0;animation:up .6s ease-out forwards}
 .tile{opacity:0;animation:up .5s ease-out forwards}
@@ -25,9 +25,9 @@ text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,san
 <rect width="720" height="200" rx="18" fill="url(#bg)"/>
 <text x="40" y="44" class="brand">✒️ redpen</text>
 <path class="stroke" d="M40 92 C 120 86, 220 98, 300 90" stroke="url(#ink)" stroke-width="3" fill="none" stroke-linecap="round"/>
-<text x="40" y="80" class="hi fade" style="animation-delay:.3s">Review for @alice</text>
-<text x="40" y="110" class="verdict fade" style="animation-delay:.6s">2 things to fix before merging</text>
-<g class="pulse"><rect x="590" y="26" width="100" height="26" rx="13" fill="#f59e0b22" stroke="#f59e0b"/>
-<text x="640" y="43" text-anchor="middle" class="pill">MEDIUM RISK</text></g>
-<g class="tile" style="animation-delay:0.90s" transform="translate(40,126)"><rect width="150" height="58" rx="12" fill="#ffffff0d" stroke="#ffffff1a"/><text x="16" y="30" class="num" fill="#ef4444">2</text><text x="16" y="47" class="lbl">must fix</text></g><g class="tile" style="animation-delay:1.05s" transform="translate(205,126)"><rect width="150" height="58" rx="12" fill="#ffffff0d" stroke="#ffffff1a"/><text x="16" y="30" class="num" fill="#f59e0b">1</text><text x="16" y="47" class="lbl">should fix</text></g><g class="tile" style="animation-delay:1.20s" transform="translate(370,126)"><rect width="150" height="58" rx="12" fill="#ffffff0d" stroke="#ffffff1a"/><text x="16" y="30" class="num" fill="#60a5fa">3</text><text x="16" y="47" class="lbl">nice to have</text></g><g class="tile" style="animation-delay:1.35s" transform="translate(535,126)"><rect width="150" height="58" rx="12" fill="#ffffff0d" stroke="#ffffff1a"/><text x="16" y="30" class="num" fill="#a1a1aa">7</text><text x="16" y="47" class="lbl">files read</text></g>
+<text x="40" y="80" class="hi fade" style="animation-delay:.3s">Review for @meera</text>
+<text x="40" y="110" class="verdict fade" style="animation-delay:.6s">1 thing to fix before merging</text>
+<g class="pulse"><rect x="590" y="26" width="100" height="26" rx="13" fill="#ef444422" stroke="#ef4444"/>
+<text x="640" y="43" text-anchor="middle" class="pill">HIGH RISK</text></g>
+<g class="tile" style="animation-delay:0.90s" transform="translate(40,126)"><rect width="150" height="58" rx="12" fill="#ffffff0d" stroke="#ffffff1a"/><text x="16" y="30" class="num" fill="#ef4444">1</text><text x="16" y="47" class="lbl">must fix</text></g><g class="tile" style="animation-delay:1.05s" transform="translate(205,126)"><rect width="150" height="58" rx="12" fill="#ffffff0d" stroke="#ffffff1a"/><text x="16" y="30" class="num" fill="#f59e0b">1</text><text x="16" y="47" class="lbl">should fix</text></g><g class="tile" style="animation-delay:1.20s" transform="translate(370,126)"><rect width="150" height="58" rx="12" fill="#ffffff0d" stroke="#ffffff1a"/><text x="16" y="30" class="num" fill="#60a5fa">0</text><text x="16" y="47" class="lbl">nice to have</text></g><g class="tile" style="animation-delay:1.35s" transform="translate(535,126)"><rect width="150" height="58" rx="12" fill="#ffffff0d" stroke="#ffffff1a"/><text x="16" y="30" class="num" fill="#34d399">1</text><text x="16" y="47" class="lbl">proven by tests</text></g>
 </svg>
