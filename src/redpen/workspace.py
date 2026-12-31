@@ -11,6 +11,15 @@ class TooLarge(Exception):
     pass
 
 
+def _safe_member(member: tarfile.TarInfo, dest: str) -> tarfile.TarInfo | None:
+    """Python's "data" filter, but skip unsafe entries (links out of the repo, devices)
+    instead of failing the whole checkout because of one of them."""
+    try:
+        return tarfile.data_filter(member, dest)
+    except tarfile.FilterError:
+        return None
+
+
 class Workspace:
     """The PR's head commit unpacked in a temp directory. Use as a context manager."""
 
@@ -19,7 +28,7 @@ class Workspace:
             raise TooLarge(f"{len(tarball)} bytes")
         self._tmp = tempfile.mkdtemp(prefix="redpen-")
         with tarfile.open(fileobj=io.BytesIO(tarball), mode="r:gz") as tar:
-            tar.extractall(self._tmp, filter="data")  # "data" blocks ../ paths, links out, devices
+            tar.extractall(self._tmp, filter=_safe_member)
         # GitHub wraps everything in one top-level "owner-repo-sha/" folder.
         entries = list(Path(self._tmp).iterdir())
         self.root = entries[0] if len(entries) == 1 and entries[0].is_dir() else Path(self._tmp)
