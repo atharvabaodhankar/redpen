@@ -75,6 +75,9 @@ GitHub → Settings → Developer settings → GitHub Apps → **New GitHub App*
 | Subscribe to events | **Pull request**, **Issue comment**, **Pull request review comment** |
 | Where can it be installed | **Only on this account** (private use) |
 
+If the name `redpen` is taken and you pick another (say `redpen-ab`), add
+`REDPEN_BOT_LOGIN=redpen-ab[bot]` and `REDPEN_COMMAND_PREFIX=@redpen-ab` to the env vars in step 6.
+
 After creating it: note the **App ID**, then **Generate a private key** (downloads a `.pem`).
 Then **Install App** on the repos you want reviewed.
 

@@ -77,6 +77,18 @@ class GitHubClient:
             json={"content": content},
         )
 
+    async def issue_comments(self, repo: str, number: int) -> list[dict]:
+        path = f"/repos/{repo}/issues/{number}/comments"
+        return (await self._request("GET", path, params={"per_page": 100})).json()
+
+    async def review_comments(self, repo: str, number: int) -> list[dict]:
+        path = f"/repos/{repo}/pulls/{number}/comments"
+        return (await self._request("GET", path, params={"per_page": 100})).json()
+
+    async def reply_review_comment(self, repo: str, number: int, comment_id: int, body: str):
+        path = f"/repos/{repo}/pulls/{number}/comments/{comment_id}/replies"
+        await self._request("POST", path, json={"body": body})
+
     async def tarball(self, repo: str, ref: str) -> bytes:
         resp = await self._request("GET", f"/repos/{repo}/tarball/{ref}", follow_redirects=True)
         return resp.content

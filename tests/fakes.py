@@ -20,6 +20,8 @@ class FakeGitHub:
         self.reactions: list[tuple[int, str]] = []
         self.push_diff: str | None = None
         self.repo_files: dict[str, str] | None = None  # None: tarball unavailable
+        self.thread: list[dict] = []
+        self.replies: list[tuple[int, str]] = []
 
     async def pr_diff(self, repo, number):
         return self.diff
@@ -45,6 +47,15 @@ class FakeGitHub:
         if self.repo_files is None:
             raise httpx.HTTPStatusError("no", request=None, response=httpx.Response(404))
         return make_tarball(self.repo_files)
+
+    async def issue_comments(self, repo, number):
+        return self.thread
+
+    async def review_comments(self, repo, number):
+        return self.thread
+
+    async def reply_review_comment(self, repo, number, comment_id, body):
+        self.replies.append((comment_id, body))
 
     async def pull(self, repo, number):
         return pr_payload(number=number, repo=repo)["pull_request"]
@@ -107,7 +118,21 @@ def comment_payload(body, sender="alice", number=1, repo="o/r", sender_type="Use
         "action": "created",
         "installation": {"id": 9},
         "repository": {"full_name": repo, "owner": {"login": repo.split("/")[0]}},
-        "issue": {"number": number, "pull_request": {"url": "x"}},
+        "issue": {"number": number, "pull_request": {"url": "x"}, "user": {"login": "pr-author"}},
         "comment": {"id": 55, "body": body, "user": {"login": sender, "type": sender_type}},
         "sender": {"login": sender, "type": sender_type},
+    }
+
+
+def review_reply_payload(body, root_id=100, sender="alice", sender_type="User"):
+    p = pr_payload(sender=sender)
+    p["pull_request"]["user"] = {"login": "pr-author"}
+    return p | {
+        "action": "created",
+        "comment": {
+            "id": 101,
+            "in_reply_to_id": root_id,
+            "body": body,
+            "user": {"login": sender, "type": sender_type},
+        },
     }
