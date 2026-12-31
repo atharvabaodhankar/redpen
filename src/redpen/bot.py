@@ -8,6 +8,7 @@ from redpen.config import Settings
 from redpen.github.auth import InstallationTokens
 from redpen.github.client import GitHubClient
 from redpen.llm import chat_model
+from redpen.meter import Meter
 from redpen.repo_config import CONFIG_PATH, parse_config
 from redpen.review import review_pull_request
 from redpen.sandbox.client import make_sandbox
@@ -45,10 +46,11 @@ class Bot:
     def model(self):
         return chat_model(self.settings)
 
-    def cost_usd(self, input_tokens: int, output_tokens: int) -> float:
+    def cost_usd(self, meter: Meter) -> float:
         s = self.settings
         return (
-            input_tokens * s.usd_per_1k_input_tokens + output_tokens * s.usd_per_1k_output_tokens
+            meter.input_tokens * s.usd_per_1k_input_tokens
+            + meter.output_tokens * s.usd_per_1k_output_tokens
         ) / 1000
 
     async def handle(self, event: str, payload: dict[str, Any]) -> None:
@@ -104,11 +106,14 @@ class Bot:
                 )
             return
 
-        outcome = await review_pull_request(
-            gh, self.model(), payload, cfg, self.settings.public_url, self.sandbox
-        )
-        usd = self.cost_usd(outcome.input_tokens, outcome.output_tokens)
-        await self.store.add_spend(owner, usd)
+        meter = Meter()
+        try:
+            outcome = await review_pull_request(
+                gh, self.model(), payload, cfg, self.settings.public_url, self.sandbox, [meter]
+            )
+        finally:  # a failed review still cost money
+            usd = self.cost_usd(meter)
+            await self.store.add_spend(owner, usd)
         await self.store.record_review(
             {
                 "repo": repo,
@@ -165,12 +170,18 @@ class Bot:
         """Answer one message; save a lesson when a collaborator corrects redpen."""
         repo = payload["repository"]["full_name"]
         owner = payload["repository"]["owner"]["login"]
-        reply, usage = await answer(
-            self.model(), question, thread, code[:MAX_CODE_CHARS], await self.store.memories(repo)
-        )
-        await self.store.add_spend(
-            owner, self.cost_usd(usage.get("input_tokens", 0), usage.get("output_tokens", 0))
-        )
+        meter = Meter()
+        try:
+            reply = await answer(
+                self.model(),
+                question,
+                thread,
+                code[:MAX_CODE_CHARS],
+                await self.store.memories(repo),
+                [meter],
+            )
+        finally:
+            await self.store.add_spend(owner, self.cost_usd(meter))
         text = reply.reply.strip()
         if reply.remember and writer:  # only collaborators can teach the repo's memory
             await self.store.add_memory(repo, reply.remember.strip()[:300])

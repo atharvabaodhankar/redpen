@@ -4,6 +4,7 @@ from typing import Any
 
 import httpx
 from langchain_core.language_models import BaseChatModel
+from langgraph.errors import GraphRecursionError
 
 from redpen.agent import agent_review
 from redpen.code_index import changed_functions
@@ -26,8 +27,6 @@ class Outcome:
     findings: int = 0
     must_fix: int = 0
     proven: int = 0
-    input_tokens: int = 0
-    output_tokens: int = 0
 
 
 def diff_text(files: list[FileDiff]) -> str:
@@ -79,16 +78,16 @@ async def repo_context(ws: Workspace, files: list[FileDiff]) -> str:
 
 
 async def run_review(
-    model: BaseChatModel, pr: dict[str, Any], files: list[FileDiff], notes: str
-) -> tuple[Review, dict]:
+    model: BaseChatModel, pr: dict[str, Any], files: list[FileDiff], notes: str, callbacks=()
+) -> Review:
     """Diff-only review: one model call. Used when the repo cannot be checked out."""
     prompt = prompt_for(pr, files, notes)
     out = await model.with_structured_output(Review, include_raw=True).ainvoke(
-        [("system", SYSTEM), ("user", prompt)]
+        [("system", SYSTEM), ("user", prompt)], config={"callbacks": list(callbacks)}
     )
     if out["parsed"] is None:
         raise ValueError(f"model returned no valid review: {out.get('parsing_error')}")
-    return out["parsed"], getattr(out["raw"], "usage_metadata", None) or {}
+    return out["parsed"]
 
 
 async def review_pull_request(
@@ -98,7 +97,9 @@ async def review_pull_request(
     cfg: RepoConfig,
     card_base: str,
     sandbox=None,
+    callbacks=(),
 ) -> Outcome:
+    """Callbacks see every model call, so spend is counted even if this fails midway."""
     repo = payload["repository"]["full_name"]
     pr = payload["pull_request"]
     pr_files = parse_diff(await gh.pr_diff(repo, pr["number"]))
@@ -112,10 +113,10 @@ async def review_pull_request(
         with Workspace(tarball) as ws:
             prompt = prompt_for(pr, files, cfg.instructions, await repo_context(ws, files))
             tools = make_tools(ws, sandbox, tarball, proofs)
-            review, usage = await agent_review(model, tools, prompt)
-    except (TooLarge, httpx.HTTPError) as e:
-        log.warning("agent review unavailable for %s (%s), using the diff only", repo, e)
-        review, usage = await run_review(model, pr, files, cfg.instructions)
+            review = await agent_review(model, tools, prompt, callbacks)
+    except (TooLarge, httpx.HTTPError, GraphRecursionError) as e:
+        log.warning("agent review unavailable for %s (%r), using the diff only", repo, e)
+        review = await run_review(model, pr, files, cfg.instructions, callbacks)
     findings = keep(review, proofs)
     comments, outside = inline_comments(findings, files, proofs)
     body = summary_body(review, findings, outside, pr["user"]["login"], card_base, proofs)
@@ -124,6 +125,4 @@ async def review_pull_request(
         findings=len(findings),
         must_fix=sum(f.severity == "must_fix" for f in findings),
         proven=sum(is_proven(f, proofs) for f in findings),
-        input_tokens=usage.get("input_tokens", 0),
-        output_tokens=usage.get("output_tokens", 0),
     )

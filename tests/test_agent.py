@@ -1,4 +1,5 @@
 from redpen.agent import agent_review
+from redpen.meter import Meter
 from redpen.tools import make_tools
 from redpen.workspace import Workspace
 from tests.helpers import make_tarball
@@ -33,8 +34,9 @@ async def test_agent_uses_tools_then_returns_review():
         ]
     )
     with Workspace(make_tarball(FILES)) as ws:
-        review, usage = await agent_review(model, make_tools(ws), "review this")
+        meter = Meter()
+        review = await agent_review(model, make_tools(ws), "review this", [meter])
     assert review.findings[0].title == "Crash on empty list"
-    assert usage == {"input_tokens": 200, "output_tokens": 20}
+    assert (meter.input_tokens, meter.output_tokens) == (200, 20)
     tool_result = model.seen[1][-1]
     assert tool_result.content == "use.py:1 in <module>"

@@ -36,10 +36,11 @@ def chat_prompt(question: str, thread: list[tuple[str, str]], code: str, memorie
     return "\n\n".join(parts)
 
 
-async def answer(model, question, thread, code, memories) -> tuple[ChatReply, dict]:
+async def answer(model, question, thread, code, memories, callbacks=()) -> ChatReply:
     out = await model.with_structured_output(ChatReply, include_raw=True).ainvoke(
-        [("system", CHAT_SYSTEM), ("user", chat_prompt(question, thread, code, memories))]
+        [("system", CHAT_SYSTEM), ("user", chat_prompt(question, thread, code, memories))],
+        config={"callbacks": list(callbacks)},
     )
     if out["parsed"] is None:
         raise ValueError(f"model returned no valid reply: {out.get('parsing_error')}")
-    return out["parsed"], getattr(out["raw"], "usage_metadata", None) or {}
+    return out["parsed"]

@@ -107,8 +107,11 @@ class FakeModel:
     def with_structured_output(self, schema, include_raw=False):
         return self
 
-    async def ainvoke(self, messages):
+    async def ainvoke(self, messages, config=None):
         self.prompts.append(messages)
+        for cb in (config or {}).get("callbacks", []):
+            cb.input_tokens += self.usage["input_tokens"]  # what a real model call reports
+            cb.output_tokens += self.usage["output_tokens"]
         raw = SimpleNamespace(usage_metadata=self.usage)
         return {"raw": raw, "parsed": self.review, "parsing_error": None}
 
