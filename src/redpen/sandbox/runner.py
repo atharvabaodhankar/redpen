@@ -4,8 +4,10 @@ This module only executes code. Isolation comes from where it runs: the sandbox
 service (no secrets, no permissions, no internet). Never call it in the main service.
 """
 
+import contextlib
 import os
 import re
+import signal
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -48,18 +50,27 @@ def run_test(root: Path, test_path: str, test_code: str) -> RunResult:
         "PYTHONPATH": f"{root}{os.pathsep}{root / 'src'}",
         "PYTHONDONTWRITEBYTECODE": "1",
     }
+    # Own process group, so anything the test starts dies with it.
+    proc = subprocess.Popen(
+        [*RUNNERS[suffix], str(target)],
+        cwd=root,
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        start_new_session=True,
+    )
     try:
-        proc = subprocess.run(
-            [*RUNNERS[suffix], str(target)],
-            cwd=root,
-            env=env,
-            capture_output=True,
-            text=True,
-            timeout=TIMEOUT_S,
-        )
+        out, _ = proc.communicate(timeout=TIMEOUT_S)
     except subprocess.TimeoutExpired:
+        out = None
+    finally:
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(proc.pid, signal.SIGKILL)
+        proc.wait()
+    if out is None:
         return RunResult("inconclusive", f"timed out after {TIMEOUT_S}s")
-    output = (proc.stdout + proc.stderr)[-MAX_OUTPUT:]
+    output = out[-MAX_OUTPUT:]
     if proc.returncode == 0:
         return RunResult("not_reproduced", output)
     return RunResult("inconclusive" if INCONCLUSIVE.search(output) else "proven", output)

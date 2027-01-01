@@ -5,6 +5,9 @@ uvicorn redpen.sandbox.server:app
 
 import asyncio
 import base64
+import os
+import signal
+from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
@@ -21,9 +24,28 @@ class RunRequest(BaseModel):
     test_code: str
 
 
+def kill_strays() -> None:
+    """Kill every other process of ours, so nothing a test started (even one that escaped
+    its process group) survives to touch the next request. Only as the container's main
+    process: anywhere else this would kill the developer's own programs."""
+    if os.getpid() != 1:
+        return
+    me = os.getuid()
+    for entry in Path("/proc").iterdir():
+        if entry.name.isdigit() and int(entry.name) != 1:
+            try:
+                if entry.stat().st_uid == me:
+                    os.kill(int(entry.name), signal.SIGKILL)
+            except (ProcessLookupError, PermissionError, FileNotFoundError):
+                pass
+
+
 def _run(req: RunRequest) -> dict:
-    with Workspace(base64.b64decode(req.tarball_b64)) as ws:
-        r = run_test(ws.root, req.test_path, req.test_code)
+    try:
+        with Workspace(base64.b64decode(req.tarball_b64)) as ws:
+            r = run_test(ws.root, req.test_path, req.test_code)
+    finally:
+        kill_strays()
     return {"verdict": r.verdict, "output": r.output}
 
 

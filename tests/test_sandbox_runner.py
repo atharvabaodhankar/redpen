@@ -54,3 +54,19 @@ def test_node_test_runner(repo):
         "test('empty', () => assert.strictEqual(avg([]), 0));\n"
     )
     assert run_test(repo, "redpen_proof.test.mjs", code).verdict == "proven"
+
+
+def test_background_processes_die_with_the_test(repo, tmp_path):
+    import time
+
+    marker = tmp_path / "still_alive"
+    code = (
+        "import subprocess, sys\n\n"
+        "def test_spawn():\n"
+        "    subprocess.Popen([sys.executable, '-c', "
+        f'\'import time; time.sleep(2); open(r"{marker}", "w").write("x")\'])\n'
+        "    assert False\n"
+    )
+    assert run_test(repo, "redpen_proofs/test_spawn.py", code).verdict == "proven"
+    time.sleep(3)
+    assert not marker.exists()
