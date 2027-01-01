@@ -40,7 +40,8 @@ their terms.
 ```bash
 gcloud services enable run.googleapis.com aiplatform.googleapis.com \
   firestore.googleapis.com secretmanager.googleapis.com \
-  artifactregistry.googleapis.com cloudbuild.googleapis.com compute.googleapis.com
+  artifactregistry.googleapis.com cloudbuild.googleapis.com compute.googleapis.com \
+  billingbudgets.googleapis.com
 ```
 
 ## 2. Firestore (allowlist, pause switch, spending caps, memory)
