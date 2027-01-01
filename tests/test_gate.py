@@ -65,3 +65,18 @@ async def test_spend_recorded_and_cap_enforced():
     await bot.handle("pull_request", pr_payload(number=2))
     assert len(gh.reviews) == 1
     assert "budget" in gh.comments[0][2]
+
+
+async def test_outside_authors_reviewed_only_when_a_collaborator_asks():
+    from tests.fakes import comment_payload
+
+    bot, gh = make()
+    await bot.handle("pull_request", pr_payload(association="CONTRIBUTOR"))
+    assert gh.reviews == []
+    gh.pull = lambda repo, n: _pr(pr_payload(association="NONE")["pull_request"])
+    await bot.handle("issue_comment", comment_payload("@redpen review"))
+    assert len(gh.reviews) == 1
+
+
+async def _pr(pr):
+    return pr

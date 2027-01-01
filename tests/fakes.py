@@ -78,7 +78,9 @@ class FakeBot(Bot):
         return self.fake_model
 
 
-def pr_payload(action="opened", number=1, draft=False, repo="o/r", sender="alice"):
+def pr_payload(
+    action="opened", number=1, draft=False, repo="o/r", sender="alice", association="OWNER"
+):
     return {
         "action": action,
         "installation": {"id": 9},
@@ -92,6 +94,7 @@ def pr_payload(action="opened", number=1, draft=False, repo="o/r", sender="alice
             "head": {"sha": "abc123", "ref": "feature"},
             "base": {"sha": "def456", "ref": "main"},
             "user": {"login": sender},
+            "author_association": association,
         },
     }
 
@@ -116,18 +119,27 @@ class FakeModel:
         return {"raw": raw, "parsed": self.review, "parsing_error": None}
 
 
-def comment_payload(body, sender="alice", number=1, repo="o/r", sender_type="User"):
+def comment_payload(
+    body, sender="alice", number=1, repo="o/r", sender_type="User", association="COLLABORATOR"
+):
     return {
         "action": "created",
         "installation": {"id": 9},
         "repository": {"full_name": repo, "owner": {"login": repo.split("/")[0]}},
         "issue": {"number": number, "pull_request": {"url": "x"}, "user": {"login": "pr-author"}},
-        "comment": {"id": 55, "body": body, "user": {"login": sender, "type": sender_type}},
+        "comment": {
+            "id": 55,
+            "body": body,
+            "user": {"login": sender, "type": sender_type},
+            "author_association": association,
+        },
         "sender": {"login": sender, "type": sender_type},
     }
 
 
-def review_reply_payload(body, root_id=100, sender="alice", sender_type="User"):
+def review_reply_payload(
+    body, root_id=100, sender="alice", sender_type="User", association="COLLABORATOR"
+):
     p = pr_payload(sender=sender)
     p["pull_request"]["user"] = {"login": "pr-author"}
     return p | {
@@ -137,5 +149,6 @@ def review_reply_payload(body, root_id=100, sender="alice", sender_type="User"):
             "in_reply_to_id": root_id,
             "body": body,
             "user": {"login": sender, "type": sender_type},
+            "author_association": association,
         },
     }

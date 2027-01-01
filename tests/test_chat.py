@@ -31,10 +31,14 @@ async def test_question_in_conversation_gets_answer():
 
 
 async def test_strangers_cannot_chat():
-    gh = FakeGitHub(permission="read")
-    bot = FakeBot(gh, FakeModel(ChatReply(reply="x")))
-    await bot.handle("issue_comment", comment_payload("@redpen hi", sender="stranger"))
-    assert gh.comments == [] and bot.fake_model.prompts == []
+    for association in ("NONE", "CONTRIBUTOR", "FIRST_TIME_CONTRIBUTOR"):
+        gh = FakeGitHub(permission="read")
+        bot = FakeBot(gh, FakeModel(ChatReply(reply="x")))
+        await bot.handle("issue_comment", comment_payload("@redpen hi", association=association))
+        await bot.handle(
+            "pull_request_review_comment", review_reply_payload("hm", association=association)
+        )
+        assert gh.comments == [] and gh.replies == [] and bot.fake_model.prompts == []
 
 
 async def test_pushback_in_thread_is_answered_and_remembered():
@@ -49,11 +53,11 @@ async def test_pushback_in_thread_is_answered_and_remembered():
     assert "@redpen[bot]: Crash on empty list" in bot.fake_model.prompts[0][1][1]
 
 
-async def test_pr_author_without_write_access_is_answered_but_not_remembered():
+async def test_read_only_collaborator_is_answered_but_not_remembered():
     gh = FakeGitHub(permission="read")
     gh.thread = reply_thread()
     bot = FakeBot(gh, FakeModel(ChatReply(reply="ok", remember="rule")))
-    await bot.handle("pull_request_review_comment", review_reply_payload("hm", sender="pr-author"))
+    await bot.handle("pull_request_review_comment", review_reply_payload("hm"))
     assert gh.replies and await bot.store.memories("o/r") == []
 
 

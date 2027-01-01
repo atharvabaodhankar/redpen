@@ -19,6 +19,8 @@ log = logging.getLogger(__name__)
 PR_ACTIONS = {"opened", "reopened", "synchronize", "ready_for_review"}
 WRITERS = {"admin", "maintain", "write"}
 COMMANDS = {"pause", "resume", "review", "remember"}
+# Who may trigger model calls (and so spend the owner's budget) without being asked.
+TRUSTED = {"OWNER", "MEMBER", "COLLABORATOR"}
 MAX_CODE_CHARS = 30_000
 
 
@@ -80,11 +82,15 @@ class Bot:
             log.warning("%s reached its monthly cap ($%.2f of $%.2f)", owner, spent, cap)
         return spent < cap
 
-    async def on_pull_request(self, payload: dict[str, Any]) -> None:
+    async def on_pull_request(self, payload: dict[str, Any], requested: bool = False) -> None:
+        """requested: a collaborator asked for this review, so outside authors are fine."""
         repo = payload["repository"]["full_name"]
         owner = payload["repository"]["owner"]["login"]
         pr = payload["pull_request"]
         if not await self.allowed(owner) or await self.store.pr_paused(repo, pr["number"]):
+            return
+        if not requested and pr.get("author_association") not in TRUSTED:
+            log.info("skipping %s#%s from outside author", repo, pr["number"])
             return
         gh = await self.github(payload["installation"]["id"])
         # Read config from the base branch so a PR cannot switch its own review off.
@@ -146,7 +152,7 @@ class Bot:
         gh = await self.github(payload["installation"]["id"])
         writer = await gh.permission(repo, comment["user"]["login"]) in WRITERS
         if command not in COMMANDS:
-            if words and (writer or comment["user"]["login"] == payload["issue"]["user"]["login"]):
+            if words and comment.get("author_association") in TRUSTED:
                 await self.chat_in_conversation(gh, payload, body[len(prefix) :].strip(), writer)
             return
         if not writer:
@@ -161,7 +167,9 @@ class Bot:
             pr = await gh.pull(repo, number)
             await gh.react(repo, comment["id"], "eyes")
             await self.store.set_pr_paused(repo, number, False)
-            await self.on_pull_request({**payload, "action": "opened", "pull_request": pr})
+            await self.on_pull_request(
+                {**payload, "action": "opened", "pull_request": pr}, requested=True
+            )
             return
         await self.store.set_pr_paused(repo, number, command == "pause")
         await gh.react(repo, comment["id"])
@@ -223,7 +231,7 @@ class Bot:
             return  # not one of redpen's threads
         user = comment["user"]["login"]
         writer = await gh.permission(repo, user) in WRITERS
-        if not writer and user != payload["pull_request"]["user"]["login"]:
+        if comment.get("author_association") not in TRUSTED:
             return
         earlier = [(c["user"]["login"], c["body"]) for c in thread if c["id"] != comment["id"]]
         code = f"{root['path']}\n{root.get('diff_hunk', '')}"
