@@ -34,3 +34,11 @@ def test_skips_links_that_point_outside():
     with Workspace(buf.getvalue()) as ws:
         assert ws.resolve("a.py").read_text() == "x = 1\n"
         assert not ws.resolve("hosts").exists()
+
+
+def test_refuses_archives_that_unpack_too_big(monkeypatch):
+    import redpen.workspace as w
+
+    monkeypatch.setattr(w, "MAX_UNPACKED_BYTES", 10)
+    with pytest.raises(w.TooLarge):
+        Workspace(make_tarball({"zeros.bin": "0" * 11}))

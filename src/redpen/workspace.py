@@ -5,6 +5,8 @@ import tempfile
 from pathlib import Path
 
 MAX_TARBALL_BYTES = 50 * 1024 * 1024  # shortcut: bigger repos get a diff-only review
+# Cloud Run's /tmp lives in memory, so the unpacked size is what can crash the instance.
+MAX_UNPACKED_BYTES = 300 * 1024 * 1024
 
 
 class TooLarge(Exception):
@@ -26,9 +28,12 @@ class Workspace:
     def __init__(self, tarball: bytes):
         if len(tarball) > MAX_TARBALL_BYTES:
             raise TooLarge(f"{len(tarball)} bytes")
-        self._tmp = tempfile.mkdtemp(prefix="redpen-")
         with tarfile.open(fileobj=io.BytesIO(tarball), mode="r:gz") as tar:
-            tar.extractall(self._tmp, filter=_safe_member)
+            members = tar.getmembers()
+            if sum(m.size for m in members) > MAX_UNPACKED_BYTES:
+                raise TooLarge("unpacks to more than the limit")
+            self._tmp = tempfile.mkdtemp(prefix="redpen-")
+            tar.extractall(self._tmp, members=members, filter=_safe_member)
         # GitHub wraps everything in one top-level "owner-repo-sha/" folder.
         entries = list(Path(self._tmp).iterdir())
         self.root = entries[0] if len(entries) == 1 and entries[0].is_dir() else Path(self._tmp)
