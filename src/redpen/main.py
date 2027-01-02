@@ -1,4 +1,5 @@
 import json
+import logging
 import secrets
 from contextlib import asynccontextmanager
 from typing import Annotated
@@ -14,6 +15,9 @@ from redpen.card import card_svg
 from redpen.config import get_settings
 from redpen.dashboard import render
 from redpen.github.signature import verify_signature
+
+# Cloud Run collects stdout/stderr; without this, INFO lines like "reviewed o/r#4" are lost.
+logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 
 
 def create_app(bot: Bot | None = None) -> FastAPI:
