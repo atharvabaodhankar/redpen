@@ -31,6 +31,9 @@ Deploying: follow [docs/DEPLOY.md](docs/DEPLOY.md) top to bottom.
 | `src/redpen/code_index.py` | Tree-sitter: changed functions and their callers |
 | `src/redpen/linters.py` | Ruff and ESLint, bug rules only |
 | `src/redpen/sandbox/` | Proof tests: runner, the sandbox service, and its client |
+| `src/redpen/chat.py` | Answers in PR threads; returns a rule to remember on valid pushback |
+| `src/redpen/meter.py` | Counts tokens of every model call, so spend is charged even on failure |
+| `src/redpen/repo_config.py` | `.redpen.yml` parsing |
 | `src/redpen/store.py` | Firestore (prod) or memory (tests): allowlist, pauses, spend, history |
 | `src/redpen/dashboard.py` | `/dashboard` page |
 | `src/redpen/admin.py` | `redpen-admin` command |
@@ -43,6 +46,8 @@ Deploying: follow [docs/DEPLOY.md](docs/DEPLOY.md) top to bottom.
   the sandbox service. Never import the runner into the main service path
   (`REDPEN_SANDBOX_URL=local` is for local development only).
 - Every path from the model or a PR goes through `Workspace.resolve`.
+- Model calls happen only for owners, members and collaborators (`TRUSTED` in `bot.py`),
+  and every model call gets the `Meter` callback so the spending cap sees it.
 
 ## Rules
 
