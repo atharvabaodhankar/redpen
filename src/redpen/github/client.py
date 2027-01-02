@@ -78,10 +78,19 @@ class GitHubClient:
         )
 
     async def issue_comments(self, repo: str, number: int) -> list[dict]:
+        """The latest 100 comments (GitHub lists oldest first, so read the last page)."""
         path = f"/repos/{repo}/issues/{number}/comments"
-        return (await self._request("GET", path, params={"per_page": 100})).json()
+        resp = await self._request("GET", path, params={"per_page": 100})
+        last = resp.links.get("last", {}).get("url")
+        if last:
+            resp = await self._request("GET", last.removeprefix(self._api))
+        return resp.json()
+
+    async def review_comment(self, repo: str, comment_id: int) -> dict:
+        return (await self._request("GET", f"/repos/{repo}/pulls/comments/{comment_id}")).json()
 
     async def review_comments(self, repo: str, number: int) -> list[dict]:
+        # shortcut: first 100 only; enough context for a thread, the root is fetched directly
         path = f"/repos/{repo}/pulls/{number}/comments"
         return (await self._request("GET", path, params={"per_page": 100})).json()
 

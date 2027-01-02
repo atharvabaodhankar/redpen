@@ -10,6 +10,9 @@ from redpen.workspace import Workspace
 MAX_LINES = 400
 MAX_HITS = 50
 MAX_PROOFS = 4  # each proof is a sandbox run; keeps reviews quick and cheap
+# Cloud Run takes requests up to 32 MiB; base64 adds a third.
+# shortcut: bigger repos get no proofs; upload to Cloud Storage if that starts to matter.
+MAX_PROOF_TARBALL = 24_000_000
 
 
 def make_tools(ws: Workspace, sandbox=None, tarball: bytes = b"", proofs: dict | None = None):
@@ -63,7 +66,7 @@ def make_tools(ws: Workspace, sandbox=None, tarball: bytes = b"", proofs: dict |
         return "\n".join(find_callers(ws.root, function_name)) or "no callers found"
 
     tools = [read_file, search_code, list_dir, callers]
-    if sandbox is None or proofs is None:
+    if sandbox is None or proofs is None or len(tarball) > MAX_PROOF_TARBALL:
         return tools
 
     @tool

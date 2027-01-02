@@ -36,3 +36,16 @@ async def test_diff_uses_diff_media_type(gh):
     assert await gh.pr_diff("o/r", 3) == "d"
     assert route.calls[0].request.headers["Accept"] == "application/vnd.github.diff"
     assert route.calls[0].request.headers["Authorization"] == "Bearer tok"
+
+
+@respx.mock
+async def test_issue_comments_reads_last_page(gh):
+    url = f"{API}/repos/o/r/issues/1/comments"
+    # respx matches params as a subset, so the more specific route goes first
+    respx.get(url, params={"page": "3"}).mock(return_value=httpx.Response(200, json=[{"id": 250}]))
+    respx.get(url).mock(
+        return_value=httpx.Response(
+            200, json=[{"id": 1}], headers={"Link": f'<{url}?per_page=100&page=3>; rel="last"'}
+        )
+    )
+    assert await gh.issue_comments("o/r", 1) == [{"id": 250}]

@@ -219,20 +219,18 @@ class Bot:
         owner = payload["repository"]["owner"]["login"]
         if not await self.allowed(owner) or not await self.within_budget(owner):
             return
-        number = payload["pull_request"]["number"]
-        gh = await self.github(payload["installation"]["id"])
-        thread = [
-            c
-            for c in await gh.review_comments(repo, number)
-            if c["id"] == root_id or c.get("in_reply_to_id") == root_id
-        ]
-        root = next((c for c in thread if c["id"] == root_id), None)
-        if root is None or root["user"]["login"] != self.settings.bot_login:
-            return  # not one of redpen's threads
-        user = comment["user"]["login"]
-        writer = await gh.permission(repo, user) in WRITERS
         if comment.get("author_association") not in TRUSTED:
             return
+        number = payload["pull_request"]["number"]
+        gh = await self.github(payload["installation"]["id"])
+        root = await gh.review_comment(repo, root_id)
+        if root["user"]["login"] != self.settings.bot_login:
+            return  # not one of redpen's threads
+        writer = await gh.permission(repo, comment["user"]["login"]) in WRITERS
+        replies = [
+            c for c in await gh.review_comments(repo, number) if c.get("in_reply_to_id") == root_id
+        ]
+        thread = [root, *replies]
         earlier = [(c["user"]["login"], c["body"]) for c in thread if c["id"] != comment["id"]]
         code = f"{root['path']}\n{root.get('diff_hunk', '')}"
         text = await self.converse(gh, payload, comment["body"], earlier, code, writer)

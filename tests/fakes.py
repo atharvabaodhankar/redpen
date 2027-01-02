@@ -54,6 +54,9 @@ class FakeGitHub:
     async def review_comments(self, repo, number):
         return self.thread
 
+    async def review_comment(self, repo, comment_id):
+        return next(c for c in self.thread if c["id"] == comment_id)
+
     async def reply_review_comment(self, repo, number, comment_id, body):
         self.replies.append((comment_id, body))
 
