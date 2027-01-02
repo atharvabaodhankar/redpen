@@ -72,20 +72,21 @@ def render(config: dict, budgets: list[tuple[str, float, float]], reviews: list[
     tiles = [
         ("Reviews this month", f"{len(month):,}"),
         ("Findings posted", f"{sum(r.get('findings', 0) for r in month):,}"),
+        ("Proven by tests", f"{sum(r.get('proven', 0) for r in month):,}"),
         ("Spent this month", money(sum(r.get("usd", 0) for r in month))),
-        ("Accounts allowed", f"{len(config['allowlist']):,}"),
     ]
     state = "⏸ Paused" if config["paused"] else "● Live"
     rows = "".join(
         f'<tr><td><a href="https://github.com/{escape(r["repo"])}/pull/{int(r["number"])}">'
         f"{escape(r['repo'])}#{int(r['number'])}</a></td><td>@{escape(r.get('author', ''))}</td>"
         f"<td class=num>{int(r.get('findings', 0))}</td><td class=num>{int(r.get('must_fix', 0))}</td>"
+        f"<td class=num>{int(r.get('proven', 0))}</td>"
         f"<td class=num>${r.get('usd', 0):.4f}</td><td class=num>{ago(r['at'])}</td></tr>"
         for r in reviews[:25]
     )
     table = (
         "<table><thead><tr><th>Pull request</th><th>Author</th><th class=num>Findings</th>"
-        f"<th class=num>Must fix</th><th class=num>Cost</th><th class=num>When</th></tr></thead>"
+        f"<th class=num>Must fix</th><th class=num>Proven</th><th class=num>Cost</th><th class=num>When</th></tr></thead>"
         f"<tbody>{rows}</tbody></table>"
         if rows
         else '<div class="empty">No reviews yet. Open a pull request in an allowed repo.</div>'

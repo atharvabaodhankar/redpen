@@ -27,6 +27,13 @@ passes, the finding is dropped. Fewer comments, and the ones you get are real.
 Every review follows one rule: **no concrete case, no comment.** Each finding says what
 goes wrong, the smallest fix, and what happens if you skip it, in everyday words.
 
+## Dashboard
+
+A password-protected page at `/dashboard` shows what redpen caught, what it cost, and how
+much budget each account has left.
+
+<img src="docs/img/dashboard.png" alt="redpen dashboard" width="720">
+
 ## Commands in a PR
 
 | Comment | Who | What happens |
