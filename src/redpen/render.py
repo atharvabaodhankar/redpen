@@ -71,7 +71,7 @@ def comment_body(f: Finding, proofs: dict | None = None) -> str:
         f"**Problem:** {f.problem}\n\n**Fix:** {f.fix}\n\n**If we skip it:** {f.if_skipped}"
     )
     if f.suggestion is not None:
-        body += f"\n\n```suggestion\n{f.suggestion.rstrip()}\n```"
+        body += "\n\n" + fence(f.suggestion, "suggestion")
     if proven:
         code, result = proofs[f.proof_test_path]
         lang = "python" if f.proof_test_path.endswith(".py") else "js"

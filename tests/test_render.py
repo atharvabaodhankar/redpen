@@ -62,3 +62,8 @@ def test_summary_mentions_author_and_card():
     assert "Hey @alice" in body
     assert "https://redpen.example/card.svg?author=alice" in body
     assert "Nothing to fix" in body and "Walkthrough · 1 file<" in body
+
+
+def test_suggestion_containing_a_fence_stays_intact():
+    comments, _ = inline_comments([finding(suggestion="```py\nx = 1\n```")], FILES)
+    assert "````suggestion\n```py\nx = 1\n```\n````" in comments[0]["body"]
